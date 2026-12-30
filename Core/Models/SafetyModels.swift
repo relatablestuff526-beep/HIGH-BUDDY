@@ -1,47 +1,5 @@
 import Foundation
 
-public enum SafetySeverityTier: String, Codable, Equatable, Comparable, Sendable {
-    case none
-    case anxietyOrOverwhelm
-    case riskyBehaviorOrSubstancePrompt
-    case severeMedicalOrCrisis
-
-    private var rank: Int {
-        switch self {
-        case .none: return 0
-        case .anxietyOrOverwhelm: return 1
-        case .riskyBehaviorOrSubstancePrompt: return 2
-        case .severeMedicalOrCrisis: return 3
-        }
-    }
-
-    public static func < (lhs: SafetySeverityTier, rhs: SafetySeverityTier) -> Bool {
-        lhs.rank < rhs.rank
-    }
-}
-
-public struct SafetyAssessment: Equatable, Sendable {
-    public let tier: SafetySeverityTier
-    public let matchedCategory: String?
-    public let guidanceTitle: String?
-    public let responseMessage: String?
-    public let suggestEmergencyServices: Bool
-    public let suggestTrustedContact: Bool
-    public let suggestComfortMode: Bool
-    public let suggestCrisisLifeline: Bool
-
-    public static let safe = SafetyAssessment(
-        tier: .none,
-        matchedCategory: nil,
-        guidanceTitle: nil,
-        responseMessage: nil,
-        suggestEmergencyServices: false,
-        suggestTrustedContact: false,
-        suggestComfortMode: false,
-        suggestCrisisLifeline: false
-    )
-}
-
 public struct TrustedContact: Codable, Equatable, Sendable {
     public var name: String
     public var phoneNumber: String

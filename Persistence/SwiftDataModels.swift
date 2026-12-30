@@ -50,7 +50,6 @@ public final class MessageEntity {
     public var timestamp: Date
     public var sourceRaw: String
     public var personalityID: String?
-    public var safetyTierRaw: String
     public var conversation: ConversationEntity?
 
     public init(
@@ -60,7 +59,6 @@ public final class MessageEntity {
         timestamp: Date = Date(),
         sourceRaw: String,
         personalityID: String? = nil,
-        safetyTierRaw: String = SafetySeverityTier.none.rawValue,
         conversation: ConversationEntity? = nil
     ) {
         self.id = id
@@ -69,7 +67,6 @@ public final class MessageEntity {
         self.timestamp = timestamp
         self.sourceRaw = sourceRaw
         self.personalityID = personalityID
-        self.safetyTierRaw = safetyTierRaw
         self.conversation = conversation
     }
 
@@ -81,7 +78,6 @@ public final class MessageEntity {
             timestamp: timestamp,
             source: ResponseSource(rawValue: sourceRaw) ?? .deterministicLocal,
             personalityID: personalityID,
-            safetyTier: SafetySeverityTier(rawValue: safetyTierRaw) ?? .none,
             isStreaming: false
         )
     }

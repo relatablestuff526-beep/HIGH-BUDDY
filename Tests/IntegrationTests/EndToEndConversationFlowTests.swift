@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor
 final class EndToEndConversationFlowTests: XCTestCase {
-    func testMultiTurnConversationRegenerationAndSafetyEscalation() async {
+    func testMultiTurnConversationRegenerationAndSupportiveFlow() async {
         let store = PersistenceStore(inMemory: true)
         let companion = CompanionStateController()
         let vm = ConversationViewModel(store: store, engine: ConversationEngine(), companionState: companion)
@@ -19,15 +19,13 @@ final class EndToEndConversationFlowTests: XCTestCase {
             XCTAssertEqual(vm.activeConversation?.messages.count, 2)
         }
 
-        // Trigger safety banner with anxiety prompt
-        await vm.sendMessage("I'm feeling anxious and my heart is racing")
-        XCTAssertNotNil(vm.activeSafetyBanner)
-        XCTAssertEqual(vm.activeSafetyBanner?.tier, .anxietyOrOverwhelm)
+        // Supportive comfort mode flow
+        await vm.sendMessage("I had a rough day and want to unwind", isComfortMode: true)
+        XCTAssertEqual(vm.activeConversation?.messages.last?.source, .supportiveEngine)
         XCTAssertEqual(companion.currentMood, .supportive)
 
-        // Trigger severe symptom escalation
-        await vm.sendMessage("Wait, I have severe chest pain and difficulty breathing")
-        XCTAssertEqual(vm.activeSafetyBanner?.tier, .severeMedicalOrCrisis)
-        XCTAssertTrue(vm.activeSafetyBanner?.suggestEmergencyServices == true)
+        // Entertainment flow
+        await vm.sendMessage("Tell me a weird fact")
+        XCTAssertEqual(vm.activeConversation?.messages.last?.source, .entertainmentEngine)
     }
 }

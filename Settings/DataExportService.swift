@@ -84,8 +84,7 @@ public enum DataExportService {
                         content: msg.content,
                         timestamp: msg.timestamp,
                         source: msg.source,
-                        personalityID: msg.personalityID,
-                        safetyTier: msg.safetyTier
+                        personalityID: msg.personalityID
                     ),
                     toConversationID: created.id,
                     updateTitleIfDefault: false

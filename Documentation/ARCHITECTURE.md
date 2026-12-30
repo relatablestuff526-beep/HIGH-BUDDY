@@ -16,7 +16,7 @@ HIGH BUDDY separates UI, orchestration, on-device intelligence, audio/speech har
 | `Voice/` & `Speech/` | `AudioSessionManager`, `VoiceActivityMonitor`, `SpeechRecognitionService`, `SpeechSynthesisService`, `VoiceCompanionViewModel`, and `VoiceCompanionView`. |
 | `Personalities/` | 7 built-in personalities + Custom Personality editor (`PersonalityCatalog`, `PersonalityPickerView`, `CustomPersonalityEditorView`). |
 | `Entertainment/`, `Games/`, `Stories/`, `Facts/` | Complete offline catalogs and interactive UIs for Random Questions, Would You Rather, 5 branching stories, 32 Weird Facts, and 8 playable mini games. |
-| `Comfort/` & `Safety/` | `SafetyClassifier`, `SafetyCompanionView`, `TrustedContactSheet`, `ComfortModeView`, `BreathingExerciseView`, `GroundingExerciseView`, `BedtimeModeView`. |
+| `Comfort/` & `Safety/` | `SafetyCompanionView`, `TrustedContactSheet`, `ComfortModeView`, `BreathingExerciseView`, `GroundingExerciseView`, `BedtimeModeView`. |
 | `Sessions/` | Optional private session tracking (`SessionManager`, `SessionsView`). |
 | `Ambient/` | Real-time procedural `AVAudioEngine` DSP synthesizer (`AmbientAudioEngine`) and `AmbientVisualCanvas`. |
 | `Networking/` & `Integrations/` | Testable `HTTPClient`, `NetworkError`, and free keyless clients for Open-Meteo, Wikipedia, Open Library, and iTunes Search. |
@@ -25,12 +25,11 @@ HIGH BUDDY separates UI, orchestration, on-device intelligence, audio/speech har
 
 ## Conversation Routing Pipeline
 
-Every user turn passes through `ConversationEngine` in strict priority order:
+Every user turn passes through `ConversationEngine` in priority order:
 
 1. **Input Sanitization** (`TextSanitizer`)
-2. **Safety Classifier** (`SafetyClassifier`) — Always runs first; immediately escalates severe medical symptoms or self-harm crises without delaying with humor/games, refuses impaired driving or substance encouragement, and grounds anxiety calmly.
-3. **Supportive Engine** (`SupportiveConversationEngine`) — Activated in Comfort Mode or for emotional distress signals.
-4. **Entertainment Engine** (`EntertainmentContentEngine`) — Handles direct requests for offline jokes, facts, riddles, Would You Rather, random questions, or mini-stories.
-5. **Modular AI Providers** (`AIProviderRegistry`) — Uses Apple `FoundationModels` if compiled and available on-device, then Apple `NaturalLanguage` on-device NLP, and finally `DeterministicConversationEngine`.
+2. **Supportive Engine** (`SupportiveConversationEngine`) — Activated in Comfort Mode or for emotional support prompts.
+3. **Entertainment Engine** (`EntertainmentContentEngine`) — Handles direct requests for offline jokes, facts, riddles, Would You Rather, random questions, or mini-stories.
+4. **Modular AI Providers** (`AIProviderRegistry`) — Uses Apple `FoundationModels` if compiled and available on-device, then Apple `NaturalLanguage` on-device NLP, and finally `DeterministicConversationEngine`.
 
 Every message carries an explicit `ResponseSource` badge so deterministic or NLP replies are never misrepresented as LLM output.

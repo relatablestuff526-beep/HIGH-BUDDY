@@ -128,9 +128,7 @@ public struct RootView: View {
             ChatView(
                 viewModel: container.conversationViewModel,
                 speechService: container.speechSynthesis,
-                onOpenVoice: { router.showVoiceModal = true },
-                onOpenComfort: { router.selectedTab = .comfort },
-                onOpenSafety: { router.showSafetySheet = true }
+                onOpenVoice: { router.showVoiceModal = true }
             )
             .tabItem {
                 Label("Chat", systemImage: "bubble.left.and.bubble.right.fill")

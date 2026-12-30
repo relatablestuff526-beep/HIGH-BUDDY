@@ -1,25 +1,21 @@
 import Foundation
 
 /// Central modular conversation orchestrator combining:
-/// 1. SafetyClassifier (always first — never delayed or overridden)
-/// 2. SupportiveConversationEngine (when Comfort Mode or Supportive Buddy detects emotional need)
-/// 3. EntertainmentContentEngine (offline jokes, facts, riddles, WYR, stories)
-/// 4. AIProviderRegistry (Apple Foundation Models when supported -> Apple NaturalLanguage On-Device NLP -> Deterministic Local fallback)
+/// 1. SupportiveConversationEngine (when Comfort Mode or emotional support signals are detected)
+/// 2. EntertainmentContentEngine (offline jokes, facts, riddles, WYR, stories)
+/// 3. AIProviderRegistry (Apple Foundation Models when supported -> Apple NaturalLanguage On-Device NLP -> Deterministic Local fallback)
 public final class ConversationEngine: Sendable {
-    public let safetyClassifier: SafetyClassifier
     public let providerRegistry: AIProviderRegistry
     public let entertainmentEngine: EntertainmentContentEngine
     public let supportiveEngine: SupportiveConversationEngine
     public let deterministicEngine: DeterministicConversationEngine
 
     public init(
-        safetyClassifier: SafetyClassifier = SafetyClassifier(),
         providerRegistry: AIProviderRegistry = AIProviderRegistry(),
         entertainmentEngine: EntertainmentContentEngine = EntertainmentContentEngine(),
         supportiveEngine: SupportiveConversationEngine = SupportiveConversationEngine(),
         deterministicEngine: DeterministicConversationEngine = DeterministicConversationEngine()
     ) {
-        self.safetyClassifier = safetyClassifier
         self.providerRegistry = providerRegistry
         self.entertainmentEngine = entertainmentEngine
         self.supportiveEngine = supportiveEngine
@@ -29,7 +25,6 @@ public final class ConversationEngine: Sendable {
     public struct EngineReply: Sendable {
         public let message: ChatMessage
         public let suggestedMood: CompanionMood
-        public let safetyAssessment: SafetyAssessment
     }
 
     public func respond(
@@ -48,26 +43,13 @@ public final class ConversationEngine: Sendable {
                 source: .deterministicLocal,
                 personalityID: personality.id
             )
-            return EngineReply(message: prompt, suggestedMood: .relaxed, safetyAssessment: .safe)
+            return EngineReply(message: prompt, suggestedMood: .relaxed)
         }
 
-        // 1. SAFETY ALWAYS RUNS FIRST
-        let safety = safetyClassifier.assess(sanitized)
-        if safety.tier != .none, let safetyText = safety.responseMessage {
-            let msg = ChatMessage(
-                role: .assistant,
-                content: safetyText,
-                source: .safetySystem,
-                personalityID: personality.id,
-                safetyTier: safety.tier
-            )
-            return EngineReply(message: msg, suggestedMood: .supportive, safetyAssessment: safety)
-        }
-
-        // 2. COMFORT MODE OR EXPLICIT EMOTIONAL SUPPORT ROUTING
+        // 1. COMFORT MODE OR EMOTIONAL SUPPORT ROUTING
         let lower = sanitized.lowercased()
-        let emotionalSignals = ["lonely", "alone", "sad", "rough day", "bad day", "upset", "tired", "insomnia", "grounding", "breathing"]
-        if isComfortMode || personality.id == BuiltInPersonality.supportiveBuddy.rawValue && emotionalSignals.contains(where: { lower.contains($0) }) || emotionalSignals.contains(where: { lower.contains($0) }) {
+        let emotionalSignals = ["lonely", "alone", "sad", "rough day", "bad day", "upset", "tired", "insomnia", "grounding", "breathing", "anxious", "overwhelmed"]
+        if isComfortMode || emotionalSignals.contains(where: { lower.contains($0) }) {
             let supportive = supportiveEngine.generateSupportiveReply(for: sanitized, companionName: companionName, isComfortMode: isComfortMode)
             let msg = ChatMessage(
                 role: .assistant,
@@ -75,10 +57,10 @@ public final class ConversationEngine: Sendable {
                 source: supportive.source,
                 personalityID: personality.id
             )
-            return EngineReply(message: msg, suggestedMood: supportive.suggestedMood, safetyAssessment: .safe)
+            return EngineReply(message: msg, suggestedMood: supportive.suggestedMood)
         }
 
-        // 3. LOCAL ENTERTAINMENT ENGINE (explicit requests for jokes/facts/riddles/WYR/questions/stories)
+        // 2. LOCAL ENTERTAINMENT ENGINE (explicit requests for jokes/facts/riddles/WYR/questions/stories)
         if let entertainment = entertainmentEngine.matchEntertainmentIntent(for: sanitized, personality: personality) {
             let msg = ChatMessage(
                 role: .assistant,
@@ -86,10 +68,10 @@ public final class ConversationEngine: Sendable {
                 source: entertainment.source,
                 personalityID: personality.id
             )
-            return EngineReply(message: msg, suggestedMood: entertainment.suggestedMood, safetyAssessment: .safe)
+            return EngineReply(message: msg, suggestedMood: entertainment.suggestedMood)
         }
 
-        // 4. MODULAR ON-DEVICE AI PROVIDERS (Foundation Models -> NaturalLanguage NLP -> Deterministic Fallback)
+        // 3. MODULAR ON-DEVICE AI PROVIDERS (Foundation Models -> NaturalLanguage NLP -> Deterministic Fallback)
         let requestContext = AIRequestContext(
             userMessage: sanitized,
             recentHistory: history,
@@ -109,7 +91,7 @@ public final class ConversationEngine: Sendable {
                     source: result.source,
                     personalityID: personality.id
                 )
-                return EngineReply(message: msg, suggestedMood: result.suggestedMood, safetyAssessment: .safe)
+                return EngineReply(message: msg, suggestedMood: result.suggestedMood)
             } catch {
                 continue
             }
@@ -130,6 +112,6 @@ public final class ConversationEngine: Sendable {
             source: fallback.source,
             personalityID: personality.id
         )
-        return EngineReply(message: msg, suggestedMood: fallback.suggestedMood, safetyAssessment: .safe)
+        return EngineReply(message: msg, suggestedMood: fallback.suggestedMood)
     }
 }

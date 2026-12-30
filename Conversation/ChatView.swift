@@ -2,13 +2,10 @@ import SwiftUI
 
 public struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.openURL) private var openURL
 
     @ObservedObject public var viewModel: ConversationViewModel
     @ObservedObject public var speechService: SpeechSynthesisService
     public let onOpenVoice: () -> Void
-    public let onOpenComfort: () -> Void
-    public let onOpenSafety: () -> Void
 
     @State private var showConversationsSheet = false
     @State private var showPersonalitySheet = false
@@ -18,15 +15,11 @@ public struct ChatView: View {
     public init(
         viewModel: ConversationViewModel,
         speechService: SpeechSynthesisService,
-        onOpenVoice: @escaping () -> Void,
-        onOpenComfort: @escaping () -> Void,
-        onOpenSafety: @escaping () -> Void
+        onOpenVoice: @escaping () -> Void
     ) {
         self.viewModel = viewModel
         self.speechService = speechService
         self.onOpenVoice = onOpenVoice
-        self.onOpenComfort = onOpenComfort
-        self.onOpenSafety = onOpenSafety
     }
 
     private var palette: AccentPalette { viewModel.store.settings.accentPalette }
@@ -40,12 +33,6 @@ public struct ChatView: View {
 
             VStack(spacing: 0) {
                 headerBar
-
-                if let safety = viewModel.activeSafetyBanner {
-                    safetyQuickActionCard(safety)
-                        .padding(.horizontal)
-                        .padding(.top, 8)
-                }
 
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -258,87 +245,6 @@ public struct ChatView: View {
                     .fill(HBTheme.surface(for: colorScheme))
             )
             Spacer(minLength: 40)
-        }
-    }
-
-    private func safetyQuickActionCard(_ assessment: SafetyAssessment) -> some View {
-        let accent = assessment.tier == .severeMedicalOrCrisis ? HBTheme.coral : HBTheme.emerald
-        return GlassCard(padding: 12, cornerRadius: 16, glowColor: accent) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label(assessment.guidanceTitle ?? "Safety Support", systemImage: "shield.checkered")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(accent)
-                    Spacer()
-                    Button {
-                        viewModel.activeSafetyBanner = nil
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(HBTheme.secondaryText(for: colorScheme))
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    if assessment.suggestEmergencyServices {
-                        Button {
-                            if let url = URL(string: "tel://911") { openURL(url) }
-                        } label: {
-                            Label("Call 911", systemImage: "phone.fill")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Capsule().fill(HBTheme.coral))
-                        }
-                    }
-
-                    if assessment.suggestCrisisLifeline {
-                        Button {
-                            if let url = URL(string: "tel://988") { openURL(url) }
-                        } label: {
-                            Label("Call 988", systemImage: "heart.fill")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Capsule().fill(HBTheme.violet))
-                        }
-                    }
-
-                    if assessment.suggestComfortMode {
-                        Button(action: onOpenComfort) {
-                            Label("Comfort Mode", systemImage: "leaf.fill")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Capsule().fill(HBTheme.emerald))
-                        }
-                    }
-
-                    if assessment.suggestTrustedContact {
-                        Button {
-                            if let url = viewModel.store.settings.trustedContact.telURL {
-                                openURL(url)
-                            } else {
-                                onOpenSafety()
-                            }
-                        } label: {
-                            Label(
-                                viewModel.store.settings.trustedContact.isConfigured
-                                    ? "Call \(viewModel.store.settings.trustedContact.name)"
-                                    : "Safety Hub",
-                                systemImage: "person.crop.circle.badge.checkmark"
-                            )
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(HBTheme.cyan))
-                        }
-                    }
-                }
-            }
         }
     }
 

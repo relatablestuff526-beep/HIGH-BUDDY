@@ -24,15 +24,6 @@ public struct MessageBubbleView: View {
 
     private var isUser: Bool { message.role == .user }
 
-    private var bubbleBorderColor: Color {
-        switch message.safetyTier {
-        case .severeMedicalOrCrisis: return HBTheme.coral.opacity(0.8)
-        case .riskyBehaviorOrSubstancePrompt: return HBTheme.amber.opacity(0.7)
-        case .anxietyOrOverwhelm: return HBTheme.emerald.opacity(0.7)
-        case .none: return isUser ? .clear : HBTheme.cardStroke(for: colorScheme)
-        }
-    }
-
     public var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             if isUser { Spacer(minLength: 42) }
@@ -68,7 +59,7 @@ public struct MessageBubbleView: View {
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .strokeBorder(bubbleBorderColor, lineWidth: message.safetyTier == .none ? 1 : 1.5)
+                                    .strokeBorder(isUser ? .clear : HBTheme.cardStroke(for: colorScheme), lineWidth: 1)
                             )
                     )
 
@@ -97,7 +88,7 @@ public struct MessageBubbleView: View {
                             }
                         }
 
-                        if let onRegenerate, message.safetyTier == .none {
+                        if let onRegenerate {
                             Button(action: onRegenerate) {
                                 Label("Regenerate", systemImage: "arrow.clockwise")
                                     .font(.caption2.weight(.medium))
@@ -118,7 +109,6 @@ public struct MessageBubbleView: View {
         switch message.source {
         case .appleFoundationModels: return HBTheme.purple
         case .onDeviceNLP: return HBTheme.cyan
-        case .safetySystem: return message.safetyTier == .severeMedicalOrCrisis ? HBTheme.coral : HBTheme.emerald
         case .supportiveEngine: return HBTheme.emerald
         case .entertainmentEngine: return HBTheme.amber
         default: return HBTheme.violet

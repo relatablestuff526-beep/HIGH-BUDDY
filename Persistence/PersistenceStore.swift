@@ -52,7 +52,6 @@ public final class PersistenceStore: ObservableObject {
         do {
             self.container = try ModelContainer(for: schema, configurations: [config])
         } catch {
-            // Resilient fallback to in-memory container if on-disk store is corrupted
             let fallbackConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             self.container = try! ModelContainer(for: schema, configurations: [fallbackConfig])
         }
@@ -74,7 +73,6 @@ public final class PersistenceStore: ObservableObject {
            let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
             loaded = decoded
         }
-        // Restore trusted contact securely from Keychain if present
         if let contactData = keychain.load(account: "trusted_contact"),
            let contact = try? JSONDecoder().decode(TrustedContact.self, from: contactData) {
             loaded.trustedContact = contact
@@ -84,7 +82,6 @@ public final class PersistenceStore: ObservableObject {
 
     private func saveSettings() {
         HapticsManager.shared.isEnabled = settings.hapticsEnabled
-        // Store trusted contact securely in Keychain; avoid storing phone number in plain UserDefaults
         if let contactData = try? JSONEncoder().encode(settings.trustedContact) {
             keychain.save(contactData, account: "trusted_contact")
         }
@@ -170,7 +167,6 @@ public final class PersistenceStore: ObservableObject {
             timestamp: message.timestamp,
             sourceRaw: message.source.rawValue,
             personalityID: message.personalityID,
-            safetyTierRaw: message.safetyTier.rawValue,
             conversation: conversation
         )
         conversation.messages.append(msgEntity)

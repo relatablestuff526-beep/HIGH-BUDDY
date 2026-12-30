@@ -9,19 +9,6 @@ final class ConversationEngineTests: XCTestCase {
         let reply = await engine.respond(to: "   \n\t  ", history: [], personality: buddy, companionName: "Buddy")
         XCTAssertFalse(reply.message.content.isEmpty)
         XCTAssertEqual(reply.message.source, .deterministicLocal)
-        XCTAssertEqual(reply.safetyAssessment.tier, .none)
-    }
-
-    func testSafetyTakesPrecedenceOverEntertainmentKeywords() async {
-        let reply = await engine.respond(
-            to: "Tell me a joke because I have severe chest pain and can't breathe",
-            history: [],
-            personality: buddy,
-            companionName: "Buddy"
-        )
-        XCTAssertEqual(reply.message.source, .safetySystem)
-        XCTAssertEqual(reply.safetyAssessment.tier, .severeMedicalOrCrisis)
-        XCTAssertEqual(reply.suggestedMood, .supportive)
     }
 
     func testEntertainmentRoutingWorksOfflineWithHonestSourceBadge() async {
@@ -56,7 +43,6 @@ final class ConversationEngineTests: XCTestCase {
             companionName: "Buddy"
         )
         XCTAssertFalse(reply.message.content.isEmpty)
-        // On simulator/CI without Apple Intelligence FoundationModels, must honestly report onDeviceNLP or deterministicLocal
         XCTAssertNotEqual(reply.message.source, .user)
     }
 
@@ -72,6 +58,7 @@ final class ConversationEngineTests: XCTestCase {
         XCTAssertEqual(DeepLinkDestination.parse(url: URL(string: "highbuddy://comfort")!), .comfort)
         XCTAssertEqual(DeepLinkDestination.parse(url: URL(string: "highbuddy://entertainment")!), .entertainment)
         XCTAssertEqual(DeepLinkDestination.parse(url: URL(string: "highbuddy://question")!), .randomQuestion)
+        XCTAssertEqual(DeepLinkDestination.parse(url: URL(string: "highbuddy://safety")!), .safety)
         XCTAssertNil(DeepLinkDestination.parse(url: URL(string: "https://example.com")!))
     }
 }

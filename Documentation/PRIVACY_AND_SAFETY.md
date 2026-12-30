@@ -10,11 +10,11 @@
 - **Optional Keyless Public APIs:** Open-Meteo, Wikipedia, Open Library, and iTunes Search are only queried on explicit user action inside the Explore screen (and can be disabled completely in Settings -> Privacy). Private chat messages are never sent to external APIs.
 - **Full User Control:** Delete individual conversations, wipe all conversations, export/import local JSON backups, or erase all local data in one confirmation flow.
 
-## Safety Companion Guardrails
+## Safety Companion Hub
 
-HIGH BUDDY is explicitly designed to be supportive both during and outside intoxication while adhering to strict harm-prevention principles:
+HIGH BUDDY provides a dedicated, nonjudgmental **Safety Companion** screen (`SafetyCompanionView`) accessible from the Home Dashboard and Comfort Mode:
 
-1. **Never encourages substance use, re-dosing, mixing substances, dangerous consumption methods, or impaired driving.**
-2. **Never presents itself as a medical professional or attempts diagnosis.**
-3. **Severe Medical & Crisis Escalation:** Mentions of chest pain, difficulty breathing, seizures, unconsciousness, choking, overdose, severe confusion, or self-harm immediately trigger `SafetySeverityTier.severeMedicalOrCrisis`, surfacing direct emergency guidance (911 / local emergency services, 988 Suicide & Crisis Lifeline) and one-tap call shortcuts without delaying with games or entertainment.
-4. **Anxiety & Overwhelm Support:** Calm, nonjudgmental grounding responses offering 4-4-6 breathing, safe environment suggestions, Comfort Mode, and Trusted Contact shortcuts.
+1. **Keychain-Protected Trusted Contact:** One-tap call or text shortcut to a trusted person stored encrypted on-device.
+2. **Clear Emergency Resources:** Direct 911 and 988 quick-call buttons and clear red-flag symptom awareness (HIGH BUDDY never presents itself as a medical professional).
+3. **Calm Grounding Shortcut:** One-tap entry into Comfort Mode breathing and 5-4-3-2-1 grounding exercises.
+4. **Chat Freedom:** Per user request, automatic keyword interception (`SafetyClassifier.swift`) was removed from text chat while keeping the Safety Companion hub and Comfort Mode easily accessible.

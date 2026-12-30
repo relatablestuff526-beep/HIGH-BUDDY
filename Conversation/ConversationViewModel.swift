@@ -9,7 +9,6 @@ public final class ConversationViewModel: ObservableObject {
     @Published public var isGenerating: Bool = false
     @Published public var streamingText: String = ""
     @Published public var streamingSource: ResponseSource = .onDeviceNLP
-    @Published public var activeSafetyBanner: SafetyAssessment?
 
     public let store: PersistenceStore
     public let engine: ConversationEngine
@@ -47,7 +46,6 @@ public final class ConversationViewModel: ObservableObject {
             personalityID: personalityID ?? store.settings.selectedPersonalityID
         )
         activeConversationID = thread.id
-        activeSafetyBanner = nil
         if let initialPrompt, !initialPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Task {
                 await sendMessage(initialPrompt)
@@ -58,7 +56,6 @@ public final class ConversationViewModel: ObservableObject {
 
     public func selectConversation(_ id: UUID) {
         activeConversationID = id
-        activeSafetyBanner = nil
     }
 
     public func deleteConversation(_ id: UUID) {
@@ -121,13 +118,7 @@ public final class ConversationViewModel: ObservableObject {
         streamingText = ""
         store.appendMessage(reply.message, toConversationID: threadID, updateTitleIfDefault: false)
         companionState.setMood(reply.suggestedMood)
-
-        if reply.safetyAssessment.tier != .none {
-            activeSafetyBanner = reply.safetyAssessment
-            HapticsManager.shared.warning()
-        } else {
-            HapticsManager.shared.tap(intensity: 0.4)
-        }
+        HapticsManager.shared.tap(intensity: 0.4)
     }
 
     public func regenerateMessage(_ message: ChatMessage) async {

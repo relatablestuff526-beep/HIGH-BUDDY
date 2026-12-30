@@ -21,7 +21,7 @@ Status legend:
 | 11 | 7 Built-In + Custom Personalities | IMPLEMENTED | All 7 built-in presets + fully customizable sliders (humor, energy, formality, curiosity, length, voice, speed). |
 | 12 | Offline Entertainment Center (7 Sections + 8 Mini Games) | IMPLEMENTED | Random Questions (6 cats), Would You Rather (endless + absurdity), 5 branching Interactive Stories, 32 Weird Facts (8 cats), 8 playable Mini Games, Random Thoughts, Conversation Starters, Favorites. |
 | 13 | Comfort Mode | IMPLEMENTED | 4-4-6 Guided Breathing with Core Haptics, 5-4-3-2-1 Grounding, Bedtime Mode, Reduced Sensory & Quiet toggles, gentle hydration reminders. |
-| 14 | Safety Companion & Classifier | IMPLEMENTED | High-priority deterministic `SafetyClassifier`, nonjudgmental anxiety grounding, impaired driving & substance refusal, severe medical/crisis escalation (911/988), Keychain-protected Trusted Contact shortcut. |
+| 14 | Safety Companion Hub & Trusted Contact | IMPLEMENTED | Dedicated `SafetyCompanionView` with Keychain-protected `TrustedContactSheet` shortcut, grounding guidance, and 911/988 quick links. Chat keyword interception (`SafetyClassifier.swift`) was removed per user request. |
 | 15 | Optional Private Session Tracking | IMPLEMENTED | Start/end, live duration, mood check-in, private notes, history, summaries, and full disable toggle. |
 | 16 | Procedural Ambient Soundscapes (`AVAudioEngine`) | IMPLEMENTED | 100% original real-time DSP synthesis (Rain, Ocean, Wind, White Noise, Forest Breeze) with volume, sleep timer, animated visual canvas, and external music app launchers. |
 | 17 | Free Keyless Public APIs | IMPLEMENTED | Open-Meteo, Wikipedia REST, Open Library, and iTunes Search with timeout, rate-limit, offline, and malformed-JSON handling. |

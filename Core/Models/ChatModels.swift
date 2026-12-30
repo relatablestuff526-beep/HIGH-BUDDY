@@ -13,7 +13,6 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
     public var timestamp: Date
     public var source: ResponseSource
     public var personalityID: String?
-    public var safetyTier: SafetySeverityTier
     public var isStreaming: Bool
 
     public init(
@@ -23,7 +22,6 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         timestamp: Date = Date(),
         source: ResponseSource,
         personalityID: String? = nil,
-        safetyTier: SafetySeverityTier = .none,
         isStreaming: Bool = false
     ) {
         self.id = id
@@ -32,7 +30,6 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         self.timestamp = timestamp
         self.source = source
         self.personalityID = personalityID
-        self.safetyTier = safetyTier
         self.isStreaming = isStreaming
     }
 }

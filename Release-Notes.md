@@ -11,7 +11,7 @@ Initial v1.0.0 release of **HIGH BUDDY** (`com.highbuddy.app`, iOS 17.0+), a pri
 - **Transparent On-Device Intelligence:** Modular `AIProvider` stack with conditional Apple `FoundationModels` support (iOS 26+), Apple `NaturalLanguage` on-device NLP, and deterministic local/supportive/entertainment engines — clearly badged on every reply.
 - **Personalities:** 7 built-in presets (*The Buddy*, *The Comedian*, *The Philosopher*, *The Science Nerd*, *The Chill Companion*, *The Storyteller*, *The Supportive Buddy*) plus a fully customizable *Custom Personality*.
 - **Offline Entertainment Center:** Random Questions, endless Would You Rather, 5 branching Interactive Stories, 32 Weird Facts across 8 topics, 8 playable Mini Games, Random Thoughts, Conversation Starters, and Favorites.
-- **Comfort Mode & Safety Companion:** 4-4-6 Guided Breathing with Core Haptics, 5-4-3-2-1 Grounding, Bedtime Mode, Quiet/Reduced Sensory modes, Keychain-stored Trusted Contact shortcut, and immediate safety escalation for severe medical or crisis signals.
+- **Comfort Mode & Safety Companion:** 4-4-6 Guided Breathing with Core Haptics, 5-4-3-2-1 Grounding, Bedtime Mode, Quiet/Reduced Sensory modes, and a dedicated Safety Companion hub with Keychain-stored Trusted Contact shortcut and emergency call links.
 - **Procedural Ambient Audio & Public APIs:** Original offline DSP soundscapes (Rain, Ocean, Wind, White Noise, Forest Breeze) plus optional keyless Open-Meteo, Wikipedia, Open Library, and iTunes Search exploration.
 - **Widgets & Shortcuts:** 4 WidgetKit Home Screen widgets and 5 Siri/Shortcuts App Intents.
 
