@@ -1,0 +1,141 @@
+name: HIGH BUDDY iOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build & Test (iOS Simulator + Unsigned Device Build)
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect Xcode & Simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available
+
+      - name: Install or verify XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          ls -la HighBuddy.xcodeproj
+
+      - name: Select available iPhone Simulator
+        id: sim
+        run: |
+          SIM_UDID=$(python3 -c '
+          import json, subprocess, sys
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      candidates.append((runtime, d["name"], d["udid"]))
+          candidates.sort(reverse=True)
+          if not candidates:
+              sys.exit(1)
+          print(candidates[0][2])
+          ')
+          echo "udid=$SIM_UDID" >> "$GITHUB_OUTPUT"
+          echo "Selected Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+
+      - name: Build for Testing (Debug / Simulator)
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project HighBuddy.xcodeproj \
+            -scheme HighBuddy \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_IDENTITY="-" \
+            2>&1 | tee ci-logs/build-for-testing.log
+
+      - name: Run Unit Tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project HighBuddy.xcodeproj \
+            -scheme HighBuddy \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath DerivedData \
+            -only-testing:HighBuddyUnitTests \
+            -resultBundlePath ci-logs/UnitTests.xcresult \
+            2>&1 | tee ci-logs/unit-tests.log
+
+      - name: Run Integration Tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project HighBuddy.xcodeproj \
+            -scheme HighBuddy \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath DerivedData \
+            -only-testing:HighBuddyIntegrationTests \
+            -resultBundlePath ci-logs/IntegrationTests.xcresult \
+            2>&1 | tee ci-logs/integration-tests.log
+
+      - name: Run UI Tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project HighBuddy.xcodeproj \
+            -scheme HighBuddy \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath DerivedData \
+            -only-testing:HighBuddyUITests \
+            -resultBundlePath ci-logs/UITests.xcresult \
+            2>&1 | tee ci-logs/ui-tests.log
+
+      - name: Verify Release Device Build (Unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project HighBuddy.xcodeproj \
+            -scheme HighBuddy \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath DerivedDataRelease \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee ci-logs/release-build.log
+
+      - name: Secret & Privacy Static Audit
+        run: |
+          echo "Scanning source for hardcoded credentials or API keys..."
+          ! grep -rnE "(AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|BEGIN PRIVATE KEY)" \
+            App Core DesignSystem Companion Dashboard Conversation AIEngine AIProviders Voice Speech Personalities Entertainment Games Stories Facts Comfort Safety Sessions Ambient Integrations Networking Settings Persistence Security Notifications Widgets AppIntents
+          test -f Resources/PrivacyInfo.xcprivacy
+          plutil -lint Resources/Info.plist
+          plutil -lint Resources/WidgetInfo.plist
+          plutil -lint Resources/PrivacyInfo.xcprivacy
+          echo "Static security and plist audit passed."
+
+      - name: Upload CI Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: high-buddy-ci-logs
+          path: ci-logs/
+          retention-days: 14
