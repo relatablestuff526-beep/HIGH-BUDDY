@@ -82,7 +82,7 @@ public final class HapticsManager {
         do {
             let pattern = try CHHapticPattern(events: [event], parameters: [])
             try engine.start()
-            let player = try engine.makePlayer(withPattern: pattern)
+            let player = try engine.makePlayer(with: pattern)
             try player.start(atTime: 0)
         } catch {
             tap(intensity: CGFloat(intensity))

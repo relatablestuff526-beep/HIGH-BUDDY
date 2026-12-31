@@ -12,18 +12,19 @@ public struct ComfortModeView: View {
     @State private var reducedSensory: Bool = false
     @State private var hydrationStatusText: String?
 
+    @MainActor
     public init(
         store: PersistenceStore,
         conversationViewModel: ConversationViewModel,
         ambientEngine: AmbientAudioEngine,
-        notificationManager: LocalNotificationManager = .shared,
+        notificationManager: LocalNotificationManager? = nil,
         onOpenCalmChat: @escaping () -> Void,
         onOpenSafety: @escaping () -> Void
     ) {
         self.store = store
         self.conversationViewModel = conversationViewModel
         self.ambientEngine = ambientEngine
-        self.notificationManager = notificationManager
+        self.notificationManager = notificationManager ?? .shared
         self.onOpenCalmChat = onOpenCalmChat
         self.onOpenSafety = onOpenSafety
         self._reducedSensory = State(initialValue: store.settings.reducedSensoryComfortDefault)
