@@ -65,7 +65,7 @@ public final class PersistenceStore: ObservableObject {
             self.container = try! ModelContainer(for: schema, configurations: [fallbackConfig])
         }
 
-        self.settings = Self.loadSettings(from: defaults, key: settingsKey, keychain: keychain)
+        self.settings = Self.loadSettings(from: self.defaults, key: settingsKey, keychain: keychain)
         HapticsManager.shared.isEnabled = self.settings.hapticsEnabled
         refreshAll()
     }
