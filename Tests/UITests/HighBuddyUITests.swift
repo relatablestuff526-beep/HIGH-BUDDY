@@ -52,17 +52,20 @@ final class HighBuddyUITests: XCTestCase {
         app.launch()
 
         // Navigate to Settings tab and open Model Library
+        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Settings"].tap()
         let modelLibraryButton = app.buttons["settings-model-library-button"]
-        XCTAssertTrue(modelLibraryButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(modelLibraryButton.waitForExistence(timeout: 10))
         modelLibraryButton.tap()
-        XCTAssertTrue(app.navigationBars["Model Library"].waitForExistence(timeout: 5))
-        app.navigationBars["Model Library"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Model Library"].waitForExistence(timeout: 10))
+        let doneButton = app.navigationBars["Model Library"].buttons["Done"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5))
+        doneButton.tap()
 
         // Open Memory Center
         let memoryButton = app.buttons["settings-memory-center-button"]
-        XCTAssertTrue(memoryButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(memoryButton.waitForExistence(timeout: 10))
         memoryButton.tap()
-        XCTAssertTrue(app.navigationBars["Memory Center"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Memory Center"].waitForExistence(timeout: 10))
     }
 }

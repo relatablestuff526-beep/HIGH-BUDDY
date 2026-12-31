@@ -14,7 +14,10 @@ public struct OnboardingView: View {
 
     public var body: some View {
         ZStack {
-            AmbientGradientBackground(palette: store.settings.accentPalette)
+            AmbientGradientBackground(
+                palette: store.settings.accentPalette,
+                intensity: store.settings.animationIntensity
+            )
 
             VStack(spacing: 24) {
                 Spacer(minLength: 16)

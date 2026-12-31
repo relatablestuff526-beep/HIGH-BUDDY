@@ -8,8 +8,11 @@ public struct HighBuddyApp: App {
     public init() {
         let isUITesting = CommandLine.arguments.contains("-UITesting")
         let appContainer = AppContainer(inMemory: isUITesting)
-        if isUITesting && CommandLine.arguments.contains("-SkipOnboarding") {
-            appContainer.store.settings.hasCompletedOnboarding = true
+        if isUITesting {
+            appContainer.store.settings.animationIntensity = .minimal
+            if CommandLine.arguments.contains("-SkipOnboarding") {
+                appContainer.store.settings.hasCompletedOnboarding = true
+            }
         }
         if appContainer.store.settings.biometricLockEnabled && !isUITesting {
             appContainer.biometricAuth.lockIfEnabled(true)

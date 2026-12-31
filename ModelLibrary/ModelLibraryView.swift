@@ -137,7 +137,12 @@ public struct ModelLibraryView: View {
             }
             .padding()
         }
-        .background(AmbientGradientBackground(palette: store.settings.accentPalette))
+        .background(
+            AmbientGradientBackground(
+                palette: store.settings.accentPalette,
+                intensity: store.settings.animationIntensity
+            )
+        )
         .navigationTitle("Model Library")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
