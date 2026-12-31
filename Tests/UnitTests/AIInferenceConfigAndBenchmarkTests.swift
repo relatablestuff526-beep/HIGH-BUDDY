@@ -29,8 +29,8 @@ final class AIInferenceConfigAndBenchmarkTests: XCTestCase {
         let scienceCfg = AIInferenceConfiguration.forPersonality(scienceNerd)
 
         XCTAssertGreaterThan(comedianCfg.temperature, scienceCfg.temperature)
-        XCTAssertNotEqual(comedian.systemPrompt(companionName: "Buddy"), chill.systemPrompt(companionName: "Buddy"))
-        XCTAssertNotEqual(scienceNerd.systemPrompt(companionName: "Buddy"), comedian.systemPrompt(companionName: "Buddy"))
+        XCTAssertNotEqual(comedian.systemPromptGuidance, chill.systemPromptGuidance)
+        XCTAssertNotEqual(scienceNerd.systemPromptGuidance, comedian.systemPromptGuidance)
     }
 
     func testDeviceAdaptiveConfigThrottlesUnderCriticalThermalState() {
