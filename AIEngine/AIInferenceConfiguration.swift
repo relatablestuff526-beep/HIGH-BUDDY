@@ -23,6 +23,8 @@ public enum AIReasoningRouter {
         "step by step", "step-by-step", "calculate", "solve", "equation", "derivative", "integral",
         "probability", "percentage", "how many", "prove", "proof", "logic puzzle", "riddle",
         "algorithm", "time complexity", "big o", "debug", "refactor", "write a function",
+        "swift function", "python function", "function to", "linked list", "binary search",
+        "implement a", "data structure", "recursion",
         "swift code", "python code", "javascript", "sql query", "regex", "architecture",
         "compare and contrast", "tradeoffs", "trade-offs", "analyze", "why does", "explain how",
         "jug", "liters", "syllogism", "deduce", "paradox"

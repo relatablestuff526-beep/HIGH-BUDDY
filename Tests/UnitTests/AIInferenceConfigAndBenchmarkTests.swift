@@ -9,15 +9,19 @@ final class AIInferenceConfigAndBenchmarkTests: XCTestCase {
             topK: 0,
             repetitionPenalty: 5.0,
             maxTokens: 99999,
-            contextLength: 128
+            contextLength: 128,
+            thinkingTokenBudget: 9999,
+            timeoutSeconds: 9999
         )
 
         XCTAssertLessThanOrEqual(extreme.temperature, 1.35)
         XCTAssertGreaterThanOrEqual(extreme.topP, 0.10)
         XCTAssertGreaterThanOrEqual(extreme.topK, 1)
         XCTAssertLessThanOrEqual(extreme.repetitionPenalty, 1.45)
-        XCTAssertLessThanOrEqual(extreme.maxTokens, 1024)
+        XCTAssertLessThanOrEqual(extreme.maxTokens, 1536)
         XCTAssertGreaterThanOrEqual(extreme.contextLength, 1024)
+        XCTAssertLessThanOrEqual(extreme.thinkingTokenBudget, 768)
+        XCTAssertLessThanOrEqual(extreme.timeoutSeconds, 180.0)
     }
 
     func testPersonalityPresetsGenerateDistinctConfigsAndSystemPrompts() {

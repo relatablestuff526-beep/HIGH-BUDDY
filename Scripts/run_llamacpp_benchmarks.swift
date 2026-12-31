@@ -236,7 +236,7 @@ for testCase in selectedCases {
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.45))
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(42))
 
-    let thinkBudget = testCase.deliberate ? 128 : 0
+    let thinkBudget = testCase.deliberate ? 256 : 0
     var raw = testCase.deliberate ? "<think>\n" : ""
     var insideThink = testCase.deliberate
     var injectedClose = false
