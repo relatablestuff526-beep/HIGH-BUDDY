@@ -68,8 +68,16 @@ public final class DevicePerformanceMonitor: ObservableObject {
         if let memoryObserver { NotificationCenter.default.removeObserver(memoryObserver) }
     }
 
+    private static let cachedMetalInfo: (supportsMetal: Bool, gpuName: String) = {
+        let device = MTLCreateSystemDefaultDevice()
+        return (device != nil, device?.name ?? "CPU Fallback")
+    }()
+
     public func refresh() {
-        capabilities = Self.snapshotCapabilities()
+        let updated = Self.snapshotCapabilities()
+        if updated != capabilities {
+            capabilities = updated
+        }
     }
 
     public func recordMetrics(_ metrics: AIGenerationMetrics) {
@@ -77,8 +85,8 @@ public final class DevicePerformanceMonitor: ObservableObject {
         refresh()
     }
 
+    /// Pure, read-only compatibility check safe to call during SwiftUI view body evaluation.
     public func canComfortablyLoad(estimatedMemoryBytes: UInt64) -> (compatible: Bool, advisory: String) {
-        refresh()
         let requiredGB = Double(estimatedMemoryBytes) / 1_073_741_824.0
         let totalGB = capabilities.totalMemoryGB
         let availableGB = capabilities.availableMemoryGB
@@ -98,13 +106,12 @@ public final class DevicePerformanceMonitor: ObservableObject {
         let info = ProcessInfo.processInfo
         let total = info.physicalMemory
         let available = UInt64(os_proc_available_memory())
-        let metalDevice = MTLCreateSystemDefaultDevice()
         return DeviceCapabilities(
             totalMemoryBytes: total,
             availableMemoryBytes: available,
             processorCount: info.activeProcessorCount,
-            supportsMetal: metalDevice != nil,
-            gpuName: metalDevice?.name ?? "CPU Fallback",
+            supportsMetal: cachedMetalInfo.supportsMetal,
+            gpuName: cachedMetalInfo.gpuName,
             thermalState: info.thermalState
         )
     }
