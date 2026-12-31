@@ -83,7 +83,7 @@ public final class AIToolExecutor {
                 return AIToolExecutionResult(toolName: .playMiniGame, output: "Word association for '\(seed)': \(assoc).", sourceAttribution: "Offline Mini Games")
             } else {
                 let r = GameLogicEngines.riddles.randomElement() ?? GameLogicEngines.riddles[0]
-                return AIToolExecutionResult(toolName: .playMiniGame, output: "Offline Riddle: \(r.prompt)", sourceAttribution: "Offline Mini Games")
+                return AIToolExecutionResult(toolName: .playMiniGame, output: "Offline Riddle: \(r.question)", sourceAttribution: "Offline Mini Games")
             }
 
         case .randomFact:
@@ -97,7 +97,7 @@ public final class AIToolExecutor {
             let genreStr = (request.arguments["genre"] ?? "").lowercased()
             let match = InteractiveStoriesCatalog.stories.first { $0.genre.rawValue.lowercased().contains(genreStr) && !genreStr.isEmpty }
                 ?? InteractiveStoriesCatalog.stories.randomElement()!
-            let opening = match.nodes[match.startNodeID]?.narrative ?? match.summary
+            let opening = match.nodes[match.startNodeID]?.text ?? match.synopsis
             return AIToolExecutionResult(toolName: .storyStarter, output: "\(match.title) (\(match.genre.rawValue)): \(opening)", sourceAttribution: "Offline Interactive Stories")
 
         case .ambientAudioControl:
