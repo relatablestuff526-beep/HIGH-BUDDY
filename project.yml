@@ -100,6 +100,7 @@ targets:
         embed: true
     postBuildScripts:
       - name: Embed llama.framework (iOS Device)
+        basedOnDependencyAnalysis: false
         script: |
           if [ "${PLATFORM_NAME}" = "iphoneos" ] && [ -d "${SRCROOT}/Vendor/llama.xcframework/ios-arm64/llama.framework" ]; then
             mkdir -p "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
@@ -108,6 +109,7 @@ targets:
             echo "Embedded ios-arm64 llama.framework into ${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
           fi
       - name: Embed Bundled GGUF Models (If Present)
+        basedOnDependencyAnalysis: false
         script: |
           if [ -d "${SRCROOT}/BundledModels" ] && ls "${SRCROOT}/BundledModels"/*.gguf >/dev/null 2>&1; then
             mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/BundledModels"

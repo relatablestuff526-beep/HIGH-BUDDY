@@ -21,13 +21,14 @@ public struct SettingsView: View {
     @State private var showImporter = false
     @State private var statusAlertMessage: String?
 
+    @MainActor
     public init(
         store: PersistenceStore,
         biometricAuth: BiometricAuthService,
         providerRegistry: AIProviderRegistry,
         activeModelName: String = "Local LLM",
         memoryCount: Int = 0,
-        performanceMonitor: DevicePerformanceMonitor = DevicePerformanceMonitor(),
+        performanceMonitor: DevicePerformanceMonitor? = nil,
         onOpenModelLibrary: @escaping () -> Void = {},
         onOpenMemoryCenter: @escaping () -> Void = {},
         onDidWipeAllData: @escaping () -> Void = {}
@@ -37,7 +38,7 @@ public struct SettingsView: View {
         self.providerRegistry = providerRegistry
         self.activeModelName = activeModelName
         self.memoryCount = memoryCount
-        self.performanceMonitor = performanceMonitor
+        self.performanceMonitor = performanceMonitor ?? DevicePerformanceMonitor()
         self.onOpenModelLibrary = onOpenModelLibrary
         self.onOpenMemoryCenter = onOpenMemoryCenter
         self.onDidWipeAllData = onDidWipeAllData
