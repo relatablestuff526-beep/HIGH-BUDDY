@@ -129,6 +129,10 @@ public final class AIModelManager: NSObject, ObservableObject {
         catalog.filter { states[$0.id]?.isInstalled == true }
     }
 
+    public func isInstalled(modelID: String) -> Bool {
+        states[modelID]?.isInstalled == true
+    }
+
     public func scanInstalledAndIncompleteModels() {
         var downloadedSum: UInt64 = 0
         var incomplete: [String] = []

@@ -125,7 +125,7 @@ public final class AppContainer: ObservableObject {
     }
 
     public func selectModel(id: String) async {
-        guard modelManager.selectActiveModel(id: id) else { return }
+        guard modelManager.selectActiveModel(id) else { return }
         store.settings.activeModelID = id
         await unloadActiveModel()
         if LlamaCppRuntime.isNativeRuntimeCompiled {

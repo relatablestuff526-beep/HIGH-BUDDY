@@ -48,7 +48,7 @@ final class ModelManagerAndIntegrityTests: XCTestCase {
         try data.write(to: fileURL)
 
         let expectedHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        let report = AIModelManager.verifyGGUFFile(at: fileURL, expectedSHA256: expectedHash, minimumBytes: 1024)
+        let report = AIModelManager.verifyModelFile(at: fileURL, expectedSHA256: expectedHash, minimumBytes: 1024)
         XCTAssertTrue(report.isValid)
         XCTAssertTrue(report.isValidGGUF)
         XCTAssertNil(report.failureReason)
@@ -59,7 +59,7 @@ final class ModelManagerAndIntegrityTests: XCTestCase {
         // 1. Bad magic bytes
         let badMagicURL = tempDir.appendingPathComponent("bad-magic.gguf")
         try Data(repeating: 0x20, count: 4096).write(to: badMagicURL)
-        let badMagicReport = AIModelManager.verifyGGUFFile(at: badMagicURL, expectedSHA256: nil, minimumBytes: 1024)
+        let badMagicReport = AIModelManager.verifyModelFile(at: badMagicURL, expectedSHA256: nil, minimumBytes: 1024)
         XCTAssertFalse(badMagicReport.isValid)
         XCTAssertFalse(badMagicReport.isValidGGUF)
 
@@ -68,7 +68,7 @@ final class ModelManagerAndIntegrityTests: XCTestCase {
         var data = Data([0x47, 0x47, 0x55, 0x46, 0x03, 0x00, 0x00, 0x00])
         data.append(Data(repeating: 0x11, count: 4096))
         try data.write(to: tamperedURL)
-        let mismatchReport = AIModelManager.verifyGGUFFile(
+        let mismatchReport = AIModelManager.verifyModelFile(
             at: tamperedURL,
             expectedSHA256: String(repeating: "0", count: 64),
             minimumBytes: 1024
@@ -80,7 +80,7 @@ final class ModelManagerAndIntegrityTests: XCTestCase {
     func testGGUFIntegrityVerificationRejectsTruncatedFile() throws {
         let tinyURL = tempDir.appendingPathComponent("tiny.gguf")
         try Data([0x47, 0x47, 0x55, 0x46, 0x03, 0x00, 0x00, 0x00]).write(to: tinyURL)
-        let report = AIModelManager.verifyGGUFFile(at: tinyURL, expectedSHA256: nil, minimumBytes: 1024)
+        let report = AIModelManager.verifyModelFile(at: tinyURL, expectedSHA256: nil, minimumBytes: 1024)
         XCTAssertFalse(report.isValid)
         XCTAssertNotNil(report.failureReason)
     }
@@ -130,11 +130,11 @@ final class ModelManagerAndIntegrityTests: XCTestCase {
         )
 
         XCTAssertTrue(manager.isInstalled(modelID: fastModel.id))
-        XCTAssertTrue(manager.selectActiveModel(id: fastModel.id))
+        XCTAssertTrue(manager.selectActiveModel(fastModel.id))
         XCTAssertEqual(manager.activeModelID, fastModel.id)
         XCTAssertGreaterThan(manager.totalDownloadedBytes, 0)
 
-        manager.deleteModel(id: fastModel.id)
+        manager.deleteDownloadedModel(modelID: fastModel.id)
         XCTAssertFalse(manager.isInstalled(modelID: fastModel.id))
         XCTAssertEqual(manager.totalDownloadedBytes, 0)
     }

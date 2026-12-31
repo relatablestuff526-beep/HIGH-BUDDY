@@ -32,7 +32,7 @@ final class MemoryManagerTests: XCTestCase {
         XCTAssertEqual(manager.persistentMemories.count, 2)
 
         // Relevance-based retrieval should prefer coffee memory for coffee question, not guitar memory
-        let coffeeHits = manager.retrieveRelevantMemories(for: "Any tips for brewing pour-over coffee?", limit: 2)
+        let coffeeHits = manager.retrieveRelevantMemories(for: "Any tips for brewing pour-over coffee?", maxPersistent: 2)
         XCTAssertFalse(coffeeHits.isEmpty)
         XCTAssertTrue(coffeeHits.first?.content.contains("coffee") == true)
 
