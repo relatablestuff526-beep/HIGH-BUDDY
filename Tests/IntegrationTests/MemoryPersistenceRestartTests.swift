@@ -21,9 +21,9 @@ final class MemoryPersistenceRestartTests: XCTestCase {
 
         // Active topics update cleanly from conversation messages
         let msgs = [
-            ChatMessage(role: .user, content: "Let's talk about SwiftUI animations and Metal shaders"),
-            ChatMessage(role: .assistant, content: "Love both of those!"),
-            ChatMessage(role: .user, content: "How does SwiftUI keep 120fps smooth?")
+            ChatMessage(role: .user, content: "Let's talk about SwiftUI animations and Metal shaders", source: .user),
+            ChatMessage(role: .assistant, content: "Love both of those!", source: .localLLM),
+            ChatMessage(role: .user, content: "How does SwiftUI keep 120fps smooth?", source: .user)
         ]
         managerB.updateActiveTopics(from: msgs)
         XCTAssertTrue(managerB.activeTopics.contains("swiftui"))
