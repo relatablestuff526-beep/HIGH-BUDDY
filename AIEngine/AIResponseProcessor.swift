@@ -79,19 +79,48 @@ public struct AIResponseProcessor: Sendable {
 
     /// Truncates obvious sentence-level repetition loops sometimes produced by quantized small models.
     public func collapseRepetitiveTail(_ text: String) -> String {
-        let sentences = text.components(separatedBy: ". ")
-        guard sentences.count >= 4 else { return text }
+        let sentences = splitSentencesPreservingPunctuation(text)
+        guard sentences.count >= 2 else { return text }
 
+        let punctSet = CharacterSet(charactersIn: ".!?… \t\n\r")
         var seen = Set<String>()
         var kept: [String] = []
         for sentence in sentences {
-            let norm = sentence.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            if norm.count > 18 && seen.contains(norm) {
+            let norm = sentence.lowercased().trimmingCharacters(in: punctSet)
+            if norm.count > 16 && seen.contains(norm) {
                 break
             }
-            seen.insert(norm)
+            if !norm.isEmpty {
+                seen.insert(norm)
+            }
             kept.append(sentence)
         }
-        return kept.joined(separator: ". ")
+        return kept.joined(separator: " ")
+    }
+
+    private func splitSentencesPreservingPunctuation(_ text: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        let terminators: Set<Character> = [".", "!", "?", "\n"]
+
+        let chars = Array(text)
+        for i in chars.indices {
+            let ch = chars[i]
+            current.append(ch)
+            let isEnd = (i == chars.count - 1)
+            let nextIsSpace = !isEnd && chars[i + 1].isWhitespace
+            if terminators.contains(ch) && (isEnd || nextIsSpace || ch == "\n") {
+                let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    result.append(trimmed)
+                }
+                current = ""
+            }
+        }
+        let remainder = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !remainder.isEmpty {
+            result.append(remainder)
+        }
+        return result
     }
 }
