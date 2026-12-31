@@ -59,7 +59,12 @@ public struct MessageBubbleView: View {
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .strokeBorder(isUser ? .clear : HBTheme.cardStroke(for: colorScheme), lineWidth: 1)
+                                    .strokeBorder(
+                                        message.source == .emergencySafety
+                                        ? HBTheme.coral.opacity(0.75)
+                                        : (isUser ? .clear : HBTheme.cardStroke(for: colorScheme)),
+                                        lineWidth: message.source == .emergencySafety ? 1.5 : 1
+                                    )
                             )
                     )
 
@@ -88,7 +93,7 @@ public struct MessageBubbleView: View {
                             }
                         }
 
-                        if let onRegenerate {
+                        if let onRegenerate, message.source != .emergencySafety {
                             Button(action: onRegenerate) {
                                 Label("Regenerate", systemImage: "arrow.clockwise")
                                     .font(.caption2.weight(.medium))
@@ -107,10 +112,13 @@ public struct MessageBubbleView: View {
 
     private var sourceTint: Color {
         switch message.source {
+        case .localLLM: return HBTheme.emerald
         case .appleFoundationModels: return HBTheme.purple
+        case .liteRT: return HBTheme.cyan
         case .onDeviceNLP: return HBTheme.cyan
         case .supportiveEngine: return HBTheme.emerald
         case .entertainmentEngine: return HBTheme.amber
+        case .emergencySafety: return HBTheme.coral
         default: return HBTheme.violet
         }
     }

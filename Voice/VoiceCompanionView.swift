@@ -5,14 +5,20 @@ public struct VoiceCompanionView: View {
     @ObservedObject public var viewModel: VoiceCompanionViewModel
     @ObservedObject public var recognition: SpeechRecognitionService
     @ObservedObject public var synthesis: SpeechSynthesisService
+    public let activeModelLabel: String
     public let onReturnToText: () -> Void
 
     @State private var showVoiceSettings = false
 
-    public init(viewModel: VoiceCompanionViewModel, onReturnToText: @escaping () -> Void) {
+    public init(
+        viewModel: VoiceCompanionViewModel,
+        activeModelLabel: String = "Local LLM",
+        onReturnToText: @escaping () -> Void
+    ) {
         self.viewModel = viewModel
         self.recognition = viewModel.recognitionService
         self.synthesis = viewModel.synthesisService
+        self.activeModelLabel = activeModelLabel
         self.onReturnToText = onReturnToText
     }
 
@@ -59,23 +65,29 @@ public struct VoiceCompanionView: View {
                 .padding(.horizontal)
                 .padding(.top, 8)
 
-                // State badge
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 9, height: 9)
-                    Text(viewModel.state.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("•")
-                        .foregroundStyle(.white.opacity(0.4))
-                    Text(viewModel.conversationViewModel.activePersonality.name)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(HBTheme.cyan)
+                // State + Active Model badge
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(statusColor)
+                            .frame(width: 9, height: 9)
+                        Text(viewModel.state.rawValue)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                        Text("•")
+                            .foregroundStyle(.white.opacity(0.4))
+                        Text(viewModel.conversationViewModel.activePersonality.name)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(HBTheme.cyan)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+
+                    Label(activeModelLabel, systemImage: "cpu.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HBTheme.emerald.opacity(0.9))
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
 
                 Spacer(minLength: 4)
 
@@ -252,7 +264,8 @@ private struct VoicePreferencesSheet: View {
                     }
                 }
 
-                Section("Speaking Speed") {
+                Section("Speaking Speed & Streaming") {
+                    Toggle("Stream Spoken Sentences Live", isOn: $store.settings.streamingVoiceSpeechEnabled)
                     VStack(alignment: .leading) {
                         HStack {
                             Text("Speed")

@@ -167,3 +167,40 @@ public final class ActivityRecordEntity {
         self.timestamp = timestamp
     }
 }
+
+@Model
+public final class MemoryItemEntity {
+    @Attribute(.unique) public var id: UUID
+    public var layerRaw: String
+    public var categoryRaw: String
+    public var content: String
+    public var keywordsJoined: String
+    public var isUserApproved: Bool
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public init(from item: MemoryItem) {
+        self.id = item.id
+        self.layerRaw = item.layer.rawValue
+        self.categoryRaw = item.category.rawValue
+        self.content = item.content
+        self.keywordsJoined = item.keywords.joined(separator: ",")
+        self.isUserApproved = item.isUserApproved
+        self.createdAt = item.createdAt
+        self.updatedAt = item.updatedAt
+    }
+
+    public func toDomain() -> MemoryItem {
+        let keys = keywordsJoined.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+        return MemoryItem(
+            id: id,
+            layer: MemoryLayer(rawValue: layerRaw) ?? .persistent,
+            category: MemoryCategory(rawValue: categoryRaw) ?? .preferences,
+            content: content,
+            keywords: keys,
+            isUserApproved: isUserApproved,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+    }
+}

@@ -1,0 +1,135 @@
+import Foundation
+import UIKit
+import Metal
+import Darwin
+
+public struct DeviceCapabilities: Equatable, Sendable {
+    public let totalMemoryBytes: UInt64
+    public let availableMemoryBytes: UInt64
+    public let processorCount: Int
+    public let supportsMetal: Bool
+    public let gpuName: String
+    public let thermalState: ProcessInfo.ThermalState
+
+    public var totalMemoryGB: Double {
+        Double(totalMemoryBytes) / 1_073_741_824.0
+    }
+
+    public var availableMemoryGB: Double {
+        Double(availableMemoryBytes) / 1_073_741_824.0
+    }
+
+    public var recommendedMaxContextLength: Int {
+        if totalMemoryGB >= 11.0 { return 8192 }
+        if totalMemoryGB >= 7.5 { return 4096 }
+        return 2048
+    }
+
+    public var recommendedInferenceThreads: Int {
+        let base = max(2, min(6, processorCount - 2))
+        switch thermalState {
+        case .critical: return 2
+        case .serious: return max(2, base - 1)
+        default: return base
+        }
+    }
+
+    public var thermalDescription: String {
+        switch thermalState {
+        case .nominal: return "Nominal"
+        case .fair: return "Warm"
+        case .serious: return "Hot (Throttling)"
+        case .critical: return "Critical (Cooldown)"
+        @unknown default: return "Unknown"
+        }
+    }
+}
+
+/// Inspects real runtime hardware memory, Metal GPU availability, and thermal/memory pressure.
+/// Never hardcodes iPhone model assumptions.
+@MainActor
+public final class DevicePerformanceMonitor: ObservableObject {
+    @Published public private(set) var capabilities: DeviceCapabilities
+    @Published public private(set) var memoryWarningCount: Int = 0
+    @Published public private(set) var lastMetrics: AIGenerationMetrics?
+
+    public var onCriticalMemoryPressure: (() -> Void)?
+
+    private var thermalObserver: NSObjectProtocol?
+    private var memoryObserver: NSObjectProtocol?
+
+    public init() {
+        self.capabilities = Self.snapshotCapabilities()
+        installObservers()
+    }
+
+    deinit {
+        if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
+        if let memoryObserver { NotificationCenter.default.removeObserver(memoryObserver) }
+    }
+
+    public func refresh() {
+        capabilities = Self.snapshotCapabilities()
+    }
+
+    public func recordMetrics(_ metrics: AIGenerationMetrics) {
+        lastMetrics = metrics
+        refresh()
+    }
+
+    public func canComfortablyLoad(estimatedMemoryBytes: UInt64) -> (compatible: Bool, advisory: String) {
+        refresh()
+        let requiredGB = Double(estimatedMemoryBytes) / 1_073_741_824.0
+        let totalGB = capabilities.totalMemoryGB
+        let availableGB = capabilities.availableMemoryGB
+
+        // On iOS, apps typically receive ~55-70% of physical RAM before Jetsam termination
+        let safeBudgetGB = max(availableGB, totalGB * 0.58)
+        if requiredGB <= safeBudgetGB * 0.85 {
+            return (true, String(format: "Recommended (needs ~%.1f GB, device has %.1f GB RAM)", requiredGB, totalGB))
+        } else if requiredGB <= safeBudgetGB * 1.05 {
+            return (true, String(format: "Tight fit (needs ~%.1f GB — close heavy background apps)", requiredGB))
+        } else {
+            return (false, String(format: "Exceeds safe RAM budget (needs ~%.1f GB, device %.1f GB RAM)", requiredGB, totalGB))
+        }
+    }
+
+    public static func snapshotCapabilities() -> DeviceCapabilities {
+        let info = ProcessInfo.processInfo
+        let total = info.physicalMemory
+        let available = UInt64(os_proc_available_memory())
+        let metalDevice = MTLCreateSystemDefaultDevice()
+        return DeviceCapabilities(
+            totalMemoryBytes: total,
+            availableMemoryBytes: available,
+            processorCount: info.activeProcessorCount,
+            supportsMetal: metalDevice != nil,
+            gpuName: metalDevice?.name ?? "CPU Fallback",
+            thermalState: info.thermalState
+        )
+    }
+
+    private func installObservers() {
+        thermalObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.refresh()
+            }
+        }
+
+        memoryObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.memoryWarningCount += 1
+                self?.refresh()
+                self?.onCriticalMemoryPressure?()
+            }
+        }
+    }
+}

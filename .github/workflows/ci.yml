@@ -13,9 +13,9 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build & Test (iOS Simulator + Unsigned Device Build)
+    name: Build, Real llama.cpp Inference & iOS Test Suite
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 50
 
     steps:
       - name: Checkout repository
@@ -23,9 +23,31 @@ jobs:
 
       - name: Inspect Xcode & Simulators
         run: |
+          mkdir -p ci-logs
           xcodebuild -version
           xcrun simctl list runtimes
-          xcrun simctl list devices available
+
+      - name: Fetch Official llama.cpp XCFramework (b13844)
+        run: |
+          chmod +x Scripts/fetch_llama_xcframework.sh Scripts/fetch_bundled_model.sh
+          ./Scripts/fetch_llama_xcframework.sh 2>&1 | tee ci-logs/fetch-llama.log
+
+      - name: Verify Real llama.cpp Inference on Qwen3.5 GGUF
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/ci-models
+          MODEL_FILE="/tmp/ci-models/Qwen3.5-0.8B-Q4_K_M.gguf"
+          MODEL_URL="https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf"
+          curl -fL --retry 3 --retry-delay 5 "$MODEL_URL" -o "$MODEL_FILE"
+          test "$(head -c 4 "$MODEL_FILE")" = "GGUF"
+          FW_DIR="$PWD/Vendor/llama.xcframework/macos-arm64_x86_64"
+          swiftc -O Scripts/verify_llamacpp_inference.swift \
+            -F "$FW_DIR" \
+            -framework llama \
+            -Xlinker -rpath -Xlinker "$FW_DIR" \
+            -o /tmp/verify_llamacpp_inference
+          /tmp/verify_llamacpp_inference "$MODEL_FILE" 2>&1 | tee ci-logs/llamacpp-inference-verification.log
+          rm -rf /tmp/ci-models /tmp/verify_llamacpp_inference
 
       - name: Install or verify XcodeGen
         run: |
@@ -65,7 +87,6 @@ jobs:
 
       - name: Build for Testing (Debug / Simulator)
         run: |
-          mkdir -p ci-logs
           set -o pipefail
           xcodebuild build-for-testing \
             -project HighBuddy.xcodeproj \
@@ -114,7 +135,7 @@ jobs:
             -resultBundlePath ci-logs/UITests.xcresult \
             2>&1 | tee ci-logs/ui-tests.log
 
-      - name: Verify Release Device Build (Unsigned)
+      - name: Verify Release Device Build with Metal llama.framework (Unsigned arm64)
         run: |
           set -o pipefail
           xcodebuild build \
@@ -128,12 +149,17 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee ci-logs/release-build.log
+          APP_DIR="DerivedDataRelease/Build/Products/Release-iphoneos/HighBuddy.app"
+          test -f "$APP_DIR/HighBuddy"
+          test -f "$APP_DIR/Frameworks/llama.framework/llama"
+          echo "Verified embedded ios-arm64 llama.framework inside Release HighBuddy.app:"
+          file "$APP_DIR/Frameworks/llama.framework/llama"
 
       - name: Secret & Privacy Static Audit
         run: |
           echo "Scanning source for hardcoded credentials or API keys..."
           ! grep -rnE "(AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|BEGIN PRIVATE KEY)" \
-            App Core DesignSystem Companion Dashboard Conversation AIEngine AIProviders Voice Speech Personalities Entertainment Games Stories Facts Comfort Safety Sessions Ambient Integrations Networking Settings Persistence Security Notifications Widgets AppIntents
+            App Core DesignSystem Companion Dashboard Conversation AIEngine AIProviders Memory ModelLibrary Voice Speech Personalities Entertainment Games Stories Facts Comfort Safety Sessions Ambient Integrations Networking Settings Persistence Security Notifications Widgets AppIntents
           test -f Resources/PrivacyInfo.xcprivacy
           plutil -lint Resources/Info.plist
           plutil -lint Resources/WidgetInfo.plist

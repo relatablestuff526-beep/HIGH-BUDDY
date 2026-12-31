@@ -30,7 +30,7 @@ public struct DeterministicConversationEngine: Sendable {
         // 2. Identity / How do you work? (Be completely transparent!)
         if lower.contains("who are you") || lower.contains("what are you") || lower.contains("are you ai") || lower.contains("how do you work") {
             let text = """
-            I'm \(context.companionName), your local-first companion running in \(p.name) mode! Right now I'm powered by on-device Apple NaturalLanguage & local conversation engines — no paid cloud APIs, no tracking, and everything stays privately on your device. If your iPhone supports Apple Foundation Models, I can use that on-device too.
+            I'm \(context.companionName), your local-first companion running in \(p.name) mode! Right now this reply is coming from the offline Apple NaturalLanguage & local conversation fallback — no cloud AI servers, no API keys, and everything stays privately on your iPhone. Open Model Library to load or switch on-device open-weight LLMs (like Qwen3.5 via llama.cpp + Metal) for full neural conversations.
             """
             return AIGenerationResult(text: text, source: sourceOverride, suggestedMood: .curious)
         }

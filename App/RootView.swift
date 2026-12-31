@@ -6,12 +6,16 @@ public struct RootView: View {
     @ObservedObject public var store: PersistenceStore
     @ObservedObject public var router: AppRouter
     @ObservedObject public var biometricAuth: BiometricAuthService
+    @ObservedObject public var modelManager: AIModelManager
+    @ObservedObject public var memoryManager: MemoryManager
 
     public init(container: AppContainer) {
         self.container = container
         self.store = container.store
         self.router = container.router
         self.biometricAuth = container.biometricAuth
+        self.modelManager = container.modelManager
+        self.memoryManager = container.memoryManager
     }
 
     private var preferredScheme: ColorScheme? {
@@ -51,6 +55,14 @@ public struct RootView: View {
             if phase == .background {
                 biometricAuth.lockIfEnabled(store.settings.biometricLockEnabled)
                 container.syncSharedWidgetData()
+                if store.settings.autoUnloadOnBackground {
+                    Task {
+                        await container.unloadActiveModel()
+                    }
+                }
+            } else if phase == .active {
+                container.performanceMonitor.refresh()
+                container.modelManager.scanInstalledAndIncompleteModels()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .highBuddyDeepLink)) { note in
@@ -59,8 +71,40 @@ public struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $router.showVoiceModal) {
-            VoiceCompanionView(viewModel: container.voiceViewModel) {
+            VoiceCompanionView(
+                viewModel: container.voiceViewModel,
+                activeModelLabel: container.activeModelBadgeLabel
+            ) {
                 router.selectedTab = .chat
+            }
+        }
+        .sheet(isPresented: $router.showModelLibrarySheet) {
+            NavigationStack {
+                ModelLibraryView(
+                    modelManager: container.modelManager,
+                    performanceMonitor: container.performanceMonitor,
+                    store: store,
+                    modelLoadState: container.modelLoadState,
+                    onPreloadActiveModel: { await container.preloadActiveModel() },
+                    onUnloadActiveModel: { await container.unloadActiveModel() },
+                    onSelectModel: { id in await container.selectModel(id: id) },
+                    onRunBenchmark: { await container.runBenchmarkSuite() }
+                )
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Done") { router.showModelLibrarySheet = false }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $router.showMemoryCenterSheet) {
+            NavigationStack {
+                MemoryCenterView(memoryManager: container.memoryManager, store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Done") { router.showMemoryCenterSheet = false }
+                        }
+                    }
             }
         }
         .sheet(isPresented: $router.showSafetySheet) {
@@ -105,6 +149,8 @@ public struct RootView: View {
                     store: store,
                     companionState: container.companionState,
                     sessionManager: container.sessionManager,
+                    activeModelName: container.activeModelBadgeLabel,
+                    modelLoadState: container.modelLoadState,
                     onOpenChat: { prompt in
                         if let prompt {
                             container.conversationViewModel.startNewConversation(initialPrompt: prompt)
@@ -116,7 +162,8 @@ public struct RootView: View {
                     onOpenEntertainment: { router.selectedTab = .entertainment },
                     onOpenSafety: { router.showSafetySheet = true },
                     onOpenSessions: { router.showSessionsSheet = true },
-                    onOpenAmbient: { router.showAmbientSheet = true }
+                    onOpenAmbient: { router.showAmbientSheet = true },
+                    onOpenModelLibrary: { router.showModelLibrarySheet = true }
                 )
                 .navigationBarTitleDisplayMode(.inline)
             }
@@ -128,7 +175,10 @@ public struct RootView: View {
             ChatView(
                 viewModel: container.conversationViewModel,
                 speechService: container.speechSynthesis,
-                onOpenVoice: { router.showVoiceModal = true }
+                activeModelLabel: container.activeModelBadgeLabel,
+                onOpenVoice: { router.showVoiceModal = true },
+                onOpenModelLibrary: { router.showModelLibrarySheet = true },
+                onOpenSafety: { router.showSafetySheet = true }
             )
             .tabItem {
                 Label("Chat", systemImage: "bubble.left.and.bubble.right.fill")
@@ -174,7 +224,16 @@ public struct RootView: View {
                 SettingsView(
                     store: store,
                     biometricAuth: biometricAuth,
-                    providerRegistry: container.providerRegistry
+                    providerRegistry: container.providerRegistry,
+                    activeModelName: container.activeModelBadgeLabel,
+                    memoryCount: memoryManager.persistentMemories.count,
+                    performanceMonitor: container.performanceMonitor,
+                    onOpenModelLibrary: { router.showModelLibrarySheet = true },
+                    onOpenMemoryCenter: { router.showMemoryCenterSheet = true },
+                    onDidWipeAllData: {
+                        container.memoryManager.clearSessionMemories()
+                        container.memoryManager.refreshPersistentMemories()
+                    }
                 )
             }
             .tabItem {

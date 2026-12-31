@@ -30,6 +30,11 @@ public enum PrivacyAuditInfo {
             sfSymbol: "key.fill"
         ),
         PrivacyGuarantee(
+            title: "On-Device Open-Weight LLMs",
+            detail: "Language model inference runs locally via llama.cpp + Metal. Downloading or verifying a GGUF model never grants access to or transmits your conversation history.",
+            sfSymbol: "cpu.fill"
+        ),
+        PrivacyGuarantee(
             title: "Optional Free Public APIs Only",
             detail: "Explore tools (Open-Meteo, Wikipedia, Open Library, iTunes Search) only query public topic lookups when you tap them — never your private chats.",
             sfSymbol: "globe"

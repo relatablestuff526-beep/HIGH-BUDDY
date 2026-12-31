@@ -1,26 +1,32 @@
-# HIGH BUDDY v1.0.0 Release Notes
+# HIGH BUDDY v2.0.0 — Complete On-Device AI Rebuild
 
-## Overview
+## Highlights
 
-Initial v1.0.0 release of **HIGH BUDDY** (`com.highbuddy.app`, iOS 17.0+), a privacy-first, offline-ready native iOS digital companion with text & voice conversations, adaptive personalities, offline entertainment, Comfort Mode, Safety Companion, procedural ambient soundscapes, Home Screen widgets, and App Intents.
+HIGH BUDDY 2.0 transforms HIGH BUDDY into a genuinely intelligent, private, fully on-device AI companion running open-weight language models directly on iPhone via **official `llama.cpp` (`b13844`) + Metal acceleration** — with zero cloud inference, zero paid APIs, zero API keys, and zero accounts.
 
-## What's Included
+### Bundled Offline LLM Included in `HIGH-BUDDY-v2.0.0.ipa`
+- **`Qwen3.5-2B-Q4_K_M.gguf`** (~1.38 GB, Apache 2.0, `unsloth/Qwen3.5-2B-GGUF` from `Qwen/Qwen3.5-2B`) is embedded directly in `Payload/HighBuddy.app/BundledModels/` so real offline Qwen 3.5 conversations work immediately on first launch.
+- **Why 2B inside the IPA & 4B in Model Library**: GitHub Releases enforces a hard 2 GiB (`2,147,483,648` byte) per-asset limit, which cannot hold `Qwen3.5-4B-Q4_K_M.gguf` (3.03 GB) inside a single `.ipa`. Users on 8 GB+ iPhones can download the flagship **`Qwen3.5-4B-Q4_K_M.gguf`** (`ggml-org/Qwen3.5-4B-GGUF`), **`Gemma 4 E2B IT`**, **`Llama 3.2 3B Instruct`**, or **`Qwen3.5-0.8B`** in one tap from the in-app **Model Library** with pause/resume and GGUF + SHA-256 verification.
 
-- **Core Companion Experience:** Animated 8-mood companion character (`CompanionAvatarView`), OLED dark & adaptive light design system, onboarding, and central dashboard.
-- **Text & Voice Conversations:** Persistent SwiftData chat threads, search, rename, regenerate, copy, on-device Apple Vision text/scene scanning, and full-screen Voice Companion (`Speech` + `AVAudioEngine` + `AVSpeechSynthesizer`) with live waveform visualization.
-- **Transparent On-Device Intelligence:** Modular `AIProvider` stack with conditional Apple `FoundationModels` support (iOS 26+), Apple `NaturalLanguage` on-device NLP, and deterministic local/supportive/entertainment engines — clearly badged on every reply.
-- **Personalities:** 7 built-in presets (*The Buddy*, *The Comedian*, *The Philosopher*, *The Science Nerd*, *The Chill Companion*, *The Storyteller*, *The Supportive Buddy*) plus a fully customizable *Custom Personality*.
-- **Offline Entertainment Center:** Random Questions, endless Would You Rather, 5 branching Interactive Stories, 32 Weird Facts across 8 topics, 8 playable Mini Games, Random Thoughts, Conversation Starters, and Favorites.
-- **Comfort Mode & Safety Companion:** 4-4-6 Guided Breathing with Core Haptics, 5-4-3-2-1 Grounding, Bedtime Mode, Quiet/Reduced Sensory modes, and a dedicated Safety Companion hub with Keychain-stored Trusted Contact shortcut and emergency call links.
-- **Procedural Ambient Audio & Public APIs:** Original offline DSP soundscapes (Rain, Ocean, Wind, White Noise, Forest Breeze) plus optional keyless Open-Meteo, Wikipedia, Open Library, and iTunes Search exploration.
-- **Widgets & Shortcuts:** 4 WidgetKit Home Screen widgets and 5 Siri/Shortcuts App Intents.
+### Major Upgrades in v2.0.0
+1. **Modular Local AI Engine (`AIEngine/` & `AIProviders/`)**:
+   - Primary default `LlamaCppProvider` + `LlamaCppRuntime` (Metal GPU acceleration, KV-cache management, streaming tokens, cancellation, background & memory-pressure auto-unload).
+   - Optional secondary `AppleFoundationProvider` (iOS 26+ Apple Intelligence) and extensible `LiteRTProvider` slot, plus offline `NaturalLanguageOnDeviceProvider` fallback.
+2. **Model Library, Download Manager, Config & Internal Benchmark Suite**:
+   - Browse compatibility, RAM estimates, licenses, provenance, download progress, integrity digests, and configurable generation parameters (`temperature`, `top-p`, `top-k`, `repetition penalty`, `context length`, `max tokens`).
+3. **Conversation Intelligence & 3-Layer Memory**:
+   - Sliding-window `AIContextManager` with older-turn rolling summarization, `AIResponseProcessor` (`<think>` trace suppression, robotic prefix cleanup, repetition collapse), and user-approved SwiftData `MemoryManager` with relevance-based retrieval and sensitive-data blocking.
+4. **Voice Companion Overhaul**:
+   - Streams sentence-level spoken chunks directly from the local LLM over the same shared conversation thread, with instant interruption and cancellation.
+5. **Minimal Emergency Safety Architecture (`EmergencySafetyGuard`)**:
+   - Independent emergency-only protection for explicit medical emergencies, self-harm crises, and impaired driving — never censoring ordinary chats or harmless jokes.
+6. **All v1.0 Features Preserved**:
+   - OLED interface, 8-mood animated companion, 8 distinct personalities + custom sliders (including Enthusiasm & Personality Intensity), offline Entertainment Center + 8 Mini Games, Comfort Mode, Ambient Soundscapes, Safety Companion hub, Private Sessions, keyless Public APIs, Vision OCR, Face ID lock, JSON Export/Import, 4 WidgetKit Widgets, and 5 App Intents.
 
-## Installation & Signing Notice
+## Release Artifacts
 
-`HIGH-BUDDY-v1.0.0.ipa` is an **unsigned** Release archive exported from `generic/platform=iOS` in GitHub Actions (`CODE_SIGNING_ALLOWED=NO`). It is **not** signed with an Apple Developer certificate and cannot be installed directly on stock iOS devices without re-signing via Xcode or a signing tool (such as AltStore or Sideloadly) using your own Apple Developer identity.
+- `HIGH-BUDDY-v2.0.0.ipa` — **Unsigned** iOS Release IPA (`com.highbuddy.app`, iOS 17.0+, includes embedded `llama.framework` and bundled `Qwen3.5-2B-Q4_K_M.gguf`)
+- `SHA256SUMS.txt` — SHA-256 checksums for `HIGH-BUDDY-v2.0.0.ipa` and the bundled `Qwen3.5-2B-Q4_K_M.gguf`
+- `Release-Notes.md` — These release notes
 
-Verify archive integrity with `SHA256SUMS.txt`:
-
-```bash
-shasum -a 256 -c SHA256SUMS.txt
-```
+> **Important Signing Note**: `HIGH-BUDDY-v2.0.0.ipa` is built **unsigned** (`CODE_SIGNING_ALLOWED=NO`) in GitHub Actions without an Apple Developer signing certificate. It is **not** directly installable on stock iOS until re-signed with your own Apple Developer certificate or personal team provisioning profile (e.g., via Xcode, AltStore, SideStore, or Sideloadly).

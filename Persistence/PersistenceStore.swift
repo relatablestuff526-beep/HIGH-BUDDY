@@ -55,7 +55,8 @@ public final class PersistenceStore: ObservableObject {
             MessageEntity.self,
             SessionEntity.self,
             FavoriteItemEntity.self,
-            ActivityRecordEntity.self
+            ActivityRecordEntity.self,
+            MemoryItemEntity.self
         ])
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         do {
@@ -343,6 +344,8 @@ public final class PersistenceStore: ObservableObject {
         favs.forEach { context.delete($0) }
         let acts = (try? context.fetch(FetchDescriptor<ActivityRecordEntity>())) ?? []
         acts.forEach { context.delete($0) }
+        let mems = (try? context.fetch(FetchDescriptor<MemoryItemEntity>())) ?? []
+        mems.forEach { context.delete($0) }
         try? context.save()
         keychain.delete(account: "trusted_contact")
         defaults.removeObject(forKey: settingsKey)

@@ -45,4 +45,24 @@ final class HighBuddyUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["HIGH BUDDY"].waitForExistence(timeout: 12))
     }
+
+    func testNavigateModelLibraryAndMemoryCenter() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-SkipOnboarding"]
+        app.launch()
+
+        // Navigate to Settings tab and open Model Library
+        app.tabBars.buttons["Settings"].tap()
+        let modelLibraryButton = app.buttons["settings-model-library-button"]
+        XCTAssertTrue(modelLibraryButton.waitForExistence(timeout: 5))
+        modelLibraryButton.tap()
+        XCTAssertTrue(app.navigationBars["Model Library"].waitForExistence(timeout: 5))
+        app.navigationBars["Model Library"].buttons["Done"].tap()
+
+        // Open Memory Center
+        let memoryButton = app.buttons["settings-memory-center-button"]
+        XCTAssertTrue(memoryButton.waitForExistence(timeout: 5))
+        memoryButton.tap()
+        XCTAssertTrue(app.navigationBars["Memory Center"].waitForExistence(timeout: 5))
+    }
 }

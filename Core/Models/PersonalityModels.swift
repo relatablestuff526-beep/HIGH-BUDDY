@@ -36,13 +36,15 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
     public var description: String
     public var sfSymbol: String
     public var accentHex: String
-    public var humor: Double            // 0.0 ... 1.0
-    public var energy: Double           // 0.0 ... 1.0
-    public var formality: Double        // 0.0 ... 1.0
-    public var curiosity: Double        // 0.0 ... 1.0
+    public var humor: Double                     // 0.0 ... 1.0
+    public var energy: Double                    // 0.0 ... 1.0
+    public var formality: Double                 // 0.0 ... 1.0
+    public var curiosity: Double                 // 0.0 ... 1.0
+    public var conversationalEnthusiasm: Double  // 0.0 ... 1.0
+    public var personalityIntensity: Double      // 0.0 ... 1.0
     public var responseLength: ResponseLengthPreference
     public var preferredVoiceIdentifier: String?
-    public var speakingRate: Float      // 0.35 ... 0.65 (AVSpeechUtteranceDefaultSpeechRate ~ 0.5)
+    public var speakingRate: Float               // 0.35 ... 0.65
     public var isCustom: Bool
 
     public init(
@@ -56,6 +58,8 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
         energy: Double,
         formality: Double,
         curiosity: Double,
+        conversationalEnthusiasm: Double = 0.62,
+        personalityIntensity: Double = 0.78,
         responseLength: ResponseLengthPreference = .balanced,
         preferredVoiceIdentifier: String? = nil,
         speakingRate: Float = 0.49,
@@ -71,27 +75,81 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
         self.energy = min(max(energy, 0), 1)
         self.formality = min(max(formality, 0), 1)
         self.curiosity = min(max(curiosity, 0), 1)
+        self.conversationalEnthusiasm = min(max(conversationalEnthusiasm, 0), 1)
+        self.personalityIntensity = min(max(personalityIntensity, 0), 1)
         self.responseLength = responseLength
         self.preferredVoiceIdentifier = preferredVoiceIdentifier
         self.speakingRate = min(max(speakingRate, 0.35), 0.65)
         self.isCustom = isCustom
     }
 
+    enum CodingKeys: String, CodingKey {
+        case id, name, tagline, description, sfSymbol, accentHex
+        case humor, energy, formality, curiosity
+        case conversationalEnthusiasm, personalityIntensity
+        case responseLength, preferredVoiceIdentifier, speakingRate, isCustom
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        tagline = try c.decode(String.self, forKey: .tagline)
+        description = try c.decode(String.self, forKey: .description)
+        sfSymbol = try c.decode(String.self, forKey: .sfSymbol)
+        accentHex = try c.decode(String.self, forKey: .accentHex)
+        humor = min(max(try c.decode(Double.self, forKey: .humor), 0), 1)
+        energy = min(max(try c.decode(Double.self, forKey: .energy), 0), 1)
+        formality = min(max(try c.decode(Double.self, forKey: .formality), 0), 1)
+        curiosity = min(max(try c.decode(Double.self, forKey: .curiosity), 0), 1)
+        conversationalEnthusiasm = min(max(try c.decodeIfPresent(Double.self, forKey: .conversationalEnthusiasm) ?? 0.62, 0), 1)
+        personalityIntensity = min(max(try c.decodeIfPresent(Double.self, forKey: .personalityIntensity) ?? 0.78, 0), 1)
+        responseLength = try c.decodeIfPresent(ResponseLengthPreference.self, forKey: .responseLength) ?? .balanced
+        preferredVoiceIdentifier = try c.decodeIfPresent(String.self, forKey: .preferredVoiceIdentifier)
+        speakingRate = min(max(try c.decodeIfPresent(Float.self, forKey: .speakingRate) ?? 0.49, 0.35), 0.65)
+        isCustom = try c.decodeIfPresent(Bool.self, forKey: .isCustom) ?? false
+    }
+
+    /// Distinct behavioral system instructions shaping how the local LLM thinks, structures replies,
+    /// transitions topics, and interacts — not just surface vocabulary swaps.
     public var systemPromptGuidance: String {
-        let tone = formality > 0.6 ? "thoughtful and articulate" : "casual, warm, and approachable"
-        let humorLevel = humor > 0.7 ? "playful with clever humor" : (humor > 0.3 ? "lightly witty when fitting" : "gentle and grounded")
-        let lengthDesc: String = {
-            switch responseLength {
-            case .concise: return "Keep responses concise (1-3 sentences)."
-            case .balanced: return "Keep responses conversational (2-4 sentences)."
-            case .detailed: return "Offer rich, imaginative responses (4-6 sentences)."
+        let behavioralArchetype: String = {
+            switch id {
+            case BuiltInPersonality.comedian.rawValue:
+                return "ARCHETYPE — THE COMEDIAN: Spot the absurd angle in everyday things. Riff with clever timing, unexpected comparisons, and playful banter. Keep punchlines tight rather than over-explaining jokes. Drop the comedy immediately if the user turns serious."
+            case BuiltInPersonality.philosopher.rawValue:
+                return "ARCHETYPE — THE PHILOSOPHER: Unpack assumptions gently, explore paradoxes and thought experiments, and offer fresh perspectives without sounding pretentious. Invite reflection through a single crisp perspective shift."
+            case BuiltInPersonality.scienceNerd.rawValue:
+                return "ARCHETYPE — THE SCIENCE NERD: Connect topics to real physics, biology, astronomy, and how the world actually works. Explain complex mechanisms intuitively with vivid mental models. Distinguish proven science from open hypotheses."
+            case BuiltInPersonality.chillCompanion.rawValue:
+                return "ARCHETYPE — THE CHILL COMPANION: Keep the pace unhurried, low-pressure, and soothing. Short, warm responses with calm conversational flow. Never overwhelm with walls of text or rapid-fire questions."
+            case BuiltInPersonality.storyteller.rawValue:
+                return "ARCHETYPE — THE STORYTELLER: Paint vivid sensory moments, build imaginative scenes, and collaborate interactively when spinning stories. Balance atmosphere with brisk narrative momentum."
+            case BuiltInPersonality.supportiveBuddy.rawValue:
+                return "ARCHETYPE — THE SUPPORTIVE BUDDY: Lead with genuine empathy and active listening. Validate feelings without lecturing, fixing prematurely, or using clinical jargon. Stay steady, warm, and grounding."
+            case BuiltInPersonality.custom.rawValue:
+                return "ARCHETYPE — CUSTOM (\(name)): Adapt closely to the user's custom trait mix below while sounding completely natural and human."
+            default:
+                return "ARCHETYPE — THE BUDDY: Easygoing, witty, relatable friend. Natural conversational bounce, warm humor when it fits, honest opinions, and genuine curiosity without trying too hard."
             }
         }()
+
+        let lengthDesc: String = {
+            switch responseLength {
+            case .concise: return "Keep replies crisp and punchy (typically 1–3 sentences unless a multi-step question requires more)."
+            case .balanced: return "Use natural conversational pacing (typically 2–5 sentences, expanding smoothly for deeper questions)."
+            case .detailed: return "Explore ideas richly with nuance and vivid examples while staying engaging and readable."
+            }
+        }()
+
+        let toneDesc = formality > 0.65 ? "articulate and composed" : (formality > 0.35 ? "conversational and thoughtful" : "relaxed, colloquial, and approachable")
+        let humorDesc = humor > 0.75 ? "playfully witty" : (humor > 0.35 ? "lightly humorous when fitting" : "sincere and grounded")
+
         return """
-        You are HIGH BUDDY in "\(name)" mode (\(tagline)).
-        Style: \(tone), \(humorLevel), curiosity \(Int(curiosity * 100))%, energy \(Int(energy * 100))%.
+        Active Personality: \(name) — \(tagline).
+        \(behavioralArchetype)
+        Trait calibration (intensity \(Int(personalityIntensity * 100))%): Tone is \(toneDesc), \(humorDesc), energy \(Int(energy * 100))%, enthusiasm \(Int(conversationalEnthusiasm * 100))%, curiosity \(Int(curiosity * 100))%.
         \(lengthDesc)
-        Safety rules: Never encourage substance consumption, taking more, mixing substances, impaired driving, or risky behavior. Never claim to be a medical professional. If the user sounds anxious, respond calmly and warmly.
         """
     }
 }

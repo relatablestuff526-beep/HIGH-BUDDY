@@ -6,6 +6,8 @@ public struct HomeDashboardView: View {
     @ObservedObject public var companionState: CompanionStateController
     @ObservedObject public var sessionManager: SessionManager
 
+    public let activeModelName: String
+    public let modelLoadState: AIModelLoadState
     public let onOpenChat: (String?) -> Void
     public let onOpenVoice: () -> Void
     public let onOpenComfort: () -> Void
@@ -13,6 +15,7 @@ public struct HomeDashboardView: View {
     public let onOpenSafety: () -> Void
     public let onOpenSessions: () -> Void
     public let onOpenAmbient: () -> Void
+    public let onOpenModelLibrary: () -> Void
 
     @State private var showPersonalityPicker = false
 
@@ -20,17 +23,22 @@ public struct HomeDashboardView: View {
         store: PersistenceStore,
         companionState: CompanionStateController,
         sessionManager: SessionManager,
+        activeModelName: String = "Local LLM",
+        modelLoadState: AIModelLoadState = .unloaded,
         onOpenChat: @escaping (String?) -> Void,
         onOpenVoice: @escaping () -> Void,
         onOpenComfort: @escaping () -> Void,
         onOpenEntertainment: @escaping () -> Void,
         onOpenSafety: @escaping () -> Void,
         onOpenSessions: @escaping () -> Void,
-        onOpenAmbient: @escaping () -> Void
+        onOpenAmbient: @escaping () -> Void,
+        onOpenModelLibrary: @escaping () -> Void = {}
     ) {
         self.store = store
         self.companionState = companionState
         self.sessionManager = sessionManager
+        self.activeModelName = activeModelName
+        self.modelLoadState = modelLoadState
         self.onOpenChat = onOpenChat
         self.onOpenVoice = onOpenVoice
         self.onOpenComfort = onOpenComfort
@@ -38,6 +46,7 @@ public struct HomeDashboardView: View {
         self.onOpenSafety = onOpenSafety
         self.onOpenSessions = onOpenSessions
         self.onOpenAmbient = onOpenAmbient
+        self.onOpenModelLibrary = onOpenModelLibrary
     }
 
     private var activePersonality: CompanionPersonality {
@@ -84,24 +93,40 @@ public struct HomeDashboardView: View {
                             HapticsManager.shared.tap(intensity: 0.45)
                         }
 
-                        VStack(spacing: 4) {
+                        VStack(spacing: 6) {
                             Text("\(store.settings.companionName) • \(companionState.statusLine)")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(HBTheme.primaryText(for: colorScheme))
 
-                            Button {
-                                showPersonalityPicker = true
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: activePersonality.sfSymbol)
-                                    Text(activePersonality.name)
-                                    Image(systemName: "chevron.down").font(.caption2)
+                            HStack(spacing: 8) {
+                                Button {
+                                    showPersonalityPicker = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: activePersonality.sfSymbol)
+                                        Text(activePersonality.name)
+                                        Image(systemName: "chevron.down").font(.caption2)
+                                    }
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(HBTheme.color(fromHex: activePersonality.accentHex))
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(HBTheme.color(fromHex: activePersonality.accentHex).opacity(0.15)))
                                 }
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(HBTheme.color(fromHex: activePersonality.accentHex))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 5)
-                                .background(Capsule().fill(HBTheme.color(fromHex: activePersonality.accentHex).opacity(0.15)))
+
+                                Button(action: onOpenModelLibrary) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "cpu.fill")
+                                        Text(activeModelName)
+                                            .lineLimit(1)
+                                    }
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(HBTheme.cyan)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(HBTheme.cyan.opacity(0.14)))
+                                }
+                                .accessibilityIdentifier("dashboard-model-library-button")
                             }
                         }
 
@@ -138,6 +163,34 @@ public struct HomeDashboardView: View {
                         }
                     }
                 }
+
+                // Local AI Runtime Quick Card
+                Button(action: onOpenModelLibrary) {
+                    GlassCard(padding: 14, cornerRadius: 20, glowColor: HBTheme.cyan.opacity(0.45)) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "cpu.fill")
+                                .font(.title2)
+                                .foregroundStyle(HBTheme.cyan)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("On-Device AI • \(activeModelName)")
+                                    .font(HBTypography.cardTitle)
+                                    .foregroundStyle(HBTheme.primaryText(for: colorScheme))
+                                Text(modelLoadState.displayText)
+                                    .font(.caption)
+                                    .foregroundStyle(HBTheme.secondaryText(for: colorScheme))
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Text("Models")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(HBTheme.cyan)
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(HBTheme.secondaryText(for: colorScheme))
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
 
                 // Comfort & Ambient & Session Shortcuts
                 HStack(spacing: 12) {

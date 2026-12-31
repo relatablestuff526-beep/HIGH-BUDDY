@@ -49,6 +49,14 @@ public enum DefaultConversationMode: String, CaseIterable, Codable, Identifiable
     public var id: String { rawValue }
 }
 
+public enum AIProviderPreference: String, CaseIterable, Codable, Identifiable, Sendable {
+    case llamaCppPrimary = "Local LLM (llama.cpp)"
+    case appleFoundationOptional = "Apple Foundation Models (Optional)"
+    case liteRTOptional = "LiteRT-LM (Modular)"
+
+    public var id: String { rawValue }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public var hasCompletedOnboarding: Bool
     public var companionName: String
@@ -70,6 +78,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var allowPublicAPIIntegrations: Bool
     public var trustedContact: TrustedContact
     public var customPersonality: CompanionPersonality
+
+    // HIGH BUDDY 2.0 Local AI & Memory Settings
+    public var providerPreference: AIProviderPreference
+    public var activeModelID: String
+    public var inferenceConfig: AIInferenceConfiguration
+    public var memoryEnabled: Bool
+    public var autoSummarizeLongChats: Bool
+    public var autoUnloadOnBackground: Bool
+    public var streamingVoiceSpeechEnabled: Bool
 
     public init(
         hasCompletedOnboarding: Bool = false,
@@ -95,18 +112,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
             id: BuiltInPersonality.custom.rawValue,
             name: "Custom Buddy",
             tagline: "Tuned exactly to your vibe",
-            description: "Your personalized blend of humor, warmth, curiosity, and pacing.",
+            description: "Your personalized blend of humor, warmth, curiosity, enthusiasm, and pacing.",
             sfSymbol: "slider.horizontal.3",
             accentHex: "8B5CF6",
             humor: 0.65,
             energy: 0.55,
             formality: 0.25,
             curiosity: 0.75,
+            conversationalEnthusiasm: 0.65,
+            personalityIntensity: 0.80,
             responseLength: .balanced,
             preferredVoiceIdentifier: nil,
             speakingRate: 0.49,
             isCustom: true
-        )
+        ),
+        providerPreference: AIProviderPreference = .llamaCppPrimary,
+        activeModelID: String = AIModelRegistry.bundledStarterModelID,
+        inferenceConfig: AIInferenceConfiguration = .default,
+        memoryEnabled: Bool = true,
+        autoSummarizeLongChats: Bool = true,
+        autoUnloadOnBackground: Bool = true,
+        streamingVoiceSpeechEnabled: Bool = true
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.companionName = companionName
@@ -128,5 +154,55 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.allowPublicAPIIntegrations = allowPublicAPIIntegrations
         self.trustedContact = trustedContact
         self.customPersonality = customPersonality
+        self.providerPreference = providerPreference
+        self.activeModelID = activeModelID
+        self.inferenceConfig = inferenceConfig
+        self.memoryEnabled = memoryEnabled
+        self.autoSummarizeLongChats = autoSummarizeLongChats
+        self.autoUnloadOnBackground = autoUnloadOnBackground
+        self.streamingVoiceSpeechEnabled = streamingVoiceSpeechEnabled
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case hasCompletedOnboarding, companionName, companionAppearance, selectedPersonalityID
+        case selectedVoiceIdentifier, voiceSpeakingRate, appearanceMode, accentPalette
+        case animationIntensity, hapticsEnabled, soundEffectsEnabled, notificationsEnabled
+        case sessionTrackingEnabled, biometricLockEnabled, defaultConversationMode
+        case handsFreeVoiceEnabled, reducedSensoryComfortDefault, allowPublicAPIIntegrations
+        case trustedContact, customPersonality
+        case providerPreference, activeModelID, inferenceConfig, memoryEnabled
+        case autoSummarizeLongChats, autoUnloadOnBackground, streamingVoiceSpeechEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let defaults = AppSettings()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? defaults.hasCompletedOnboarding
+        companionName = try c.decodeIfPresent(String.self, forKey: .companionName) ?? defaults.companionName
+        companionAppearance = try c.decodeIfPresent(CompanionAppearanceStyle.self, forKey: .companionAppearance) ?? defaults.companionAppearance
+        selectedPersonalityID = try c.decodeIfPresent(String.self, forKey: .selectedPersonalityID) ?? defaults.selectedPersonalityID
+        selectedVoiceIdentifier = try c.decodeIfPresent(String.self, forKey: .selectedVoiceIdentifier) ?? defaults.selectedVoiceIdentifier
+        voiceSpeakingRate = try c.decodeIfPresent(Float.self, forKey: .voiceSpeakingRate) ?? defaults.voiceSpeakingRate
+        appearanceMode = try c.decodeIfPresent(AppAppearanceMode.self, forKey: .appearanceMode) ?? defaults.appearanceMode
+        accentPalette = try c.decodeIfPresent(AccentPalette.self, forKey: .accentPalette) ?? defaults.accentPalette
+        animationIntensity = try c.decodeIfPresent(AnimationIntensity.self, forKey: .animationIntensity) ?? defaults.animationIntensity
+        hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? defaults.hapticsEnabled
+        soundEffectsEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundEffectsEnabled) ?? defaults.soundEffectsEnabled
+        notificationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? defaults.notificationsEnabled
+        sessionTrackingEnabled = try c.decodeIfPresent(Bool.self, forKey: .sessionTrackingEnabled) ?? defaults.sessionTrackingEnabled
+        biometricLockEnabled = try c.decodeIfPresent(Bool.self, forKey: .biometricLockEnabled) ?? defaults.biometricLockEnabled
+        defaultConversationMode = try c.decodeIfPresent(DefaultConversationMode.self, forKey: .defaultConversationMode) ?? defaults.defaultConversationMode
+        handsFreeVoiceEnabled = try c.decodeIfPresent(Bool.self, forKey: .handsFreeVoiceEnabled) ?? defaults.handsFreeVoiceEnabled
+        reducedSensoryComfortDefault = try c.decodeIfPresent(Bool.self, forKey: .reducedSensoryComfortDefault) ?? defaults.reducedSensoryComfortDefault
+        allowPublicAPIIntegrations = try c.decodeIfPresent(Bool.self, forKey: .allowPublicAPIIntegrations) ?? defaults.allowPublicAPIIntegrations
+        trustedContact = try c.decodeIfPresent(TrustedContact.self, forKey: .trustedContact) ?? defaults.trustedContact
+        customPersonality = try c.decodeIfPresent(CompanionPersonality.self, forKey: .customPersonality) ?? defaults.customPersonality
+        providerPreference = try c.decodeIfPresent(AIProviderPreference.self, forKey: .providerPreference) ?? defaults.providerPreference
+        activeModelID = try c.decodeIfPresent(String.self, forKey: .activeModelID) ?? defaults.activeModelID
+        inferenceConfig = try c.decodeIfPresent(AIInferenceConfiguration.self, forKey: .inferenceConfig) ?? defaults.inferenceConfig
+        memoryEnabled = try c.decodeIfPresent(Bool.self, forKey: .memoryEnabled) ?? defaults.memoryEnabled
+        autoSummarizeLongChats = try c.decodeIfPresent(Bool.self, forKey: .autoSummarizeLongChats) ?? defaults.autoSummarizeLongChats
+        autoUnloadOnBackground = try c.decodeIfPresent(Bool.self, forKey: .autoUnloadOnBackground) ?? defaults.autoUnloadOnBackground
+        streamingVoiceSpeechEnabled = try c.decodeIfPresent(Bool.self, forKey: .streamingVoiceSpeechEnabled) ?? defaults.streamingVoiceSpeechEnabled
     }
 }

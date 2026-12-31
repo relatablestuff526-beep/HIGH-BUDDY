@@ -8,20 +8,28 @@ public final class ConversationViewModel: ObservableObject {
     @Published public var searchText: String = ""
     @Published public var isGenerating: Bool = false
     @Published public var streamingText: String = ""
-    @Published public var streamingSource: ResponseSource = .onDeviceNLP
+    @Published public var streamingSource: ResponseSource = .localLLM
+    @Published public var activeEmergencyBanner: EmergencySafetyResult?
+    @Published public var lastGenerationMetrics: AIGenerationMetrics?
 
     public let store: PersistenceStore
-    public let engine: ConversationEngine
+    public let engine: AIConversationEngine
     public let companionState: CompanionStateController
+    public let memoryManager: MemoryManager
+    public let streamingManager: AIStreamingManager
 
     public init(
         store: PersistenceStore,
-        engine: ConversationEngine,
-        companionState: CompanionStateController
+        engine: AIConversationEngine,
+        companionState: CompanionStateController,
+        memoryManager: MemoryManager? = nil,
+        streamingManager: AIStreamingManager? = nil
     ) {
         self.store = store
         self.engine = engine
         self.companionState = companionState
+        self.memoryManager = memoryManager ?? MemoryManager(container: store.container)
+        self.streamingManager = streamingManager ?? AIStreamingManager()
         self.activeConversationID = store.conversations.first?.id
     }
 
@@ -41,11 +49,13 @@ public final class ConversationViewModel: ObservableObject {
 
     @discardableResult
     public func startNewConversation(initialPrompt: String? = nil, personalityID: String? = nil) -> ConversationThread {
+        cancelGeneration()
         let thread = store.createConversation(
             title: "New Hangout",
             personalityID: personalityID ?? store.settings.selectedPersonalityID
         )
         activeConversationID = thread.id
+        activeEmergencyBanner = nil
         if let initialPrompt, !initialPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Task {
                 await sendMessage(initialPrompt)
@@ -55,7 +65,9 @@ public final class ConversationViewModel: ObservableObject {
     }
 
     public func selectConversation(_ id: UUID) {
+        cancelGeneration()
         activeConversationID = id
+        activeEmergencyBanner = nil
     }
 
     public func deleteConversation(_ id: UUID) {
@@ -65,15 +77,35 @@ public final class ConversationViewModel: ObservableObject {
         }
     }
 
+    public func cancelGeneration() {
+        guard isGenerating || streamingManager.isStreaming else { return }
+        streamingManager.cancel()
+        isGenerating = false
+        streamingText = ""
+        companionState.setMood(.relaxed)
+    }
+
     public func sendDraft(isComfortMode: Bool = false) async {
         let text = draftText
         draftText = ""
         await sendMessage(text, isComfortMode: isComfortMode)
     }
 
-    public func sendMessage(_ rawText: String, isComfortMode: Bool = false, customUserSource: ResponseSource = .user) async {
+    public func sendMessage(
+        _ rawText: String,
+        isComfortMode: Bool = false,
+        customUserSource: ResponseSource = .user,
+        onStreamChunk: ((String) -> Void)? = nil
+    ) async {
         let sanitized = TextSanitizer.sanitizeUserInput(rawText)
         guard !sanitized.isEmpty else { return }
+
+        // Prevent duplicate or overlapping generation requests
+        guard streamingManager.beginStream(source: .localLLM, cancelHandler: { [engine] in
+            await engine.cancelActiveGeneration()
+        }) else {
+            return
+        }
 
         let threadID: UUID
         if let currentID = activeConversation?.id {
@@ -93,6 +125,10 @@ public final class ConversationViewModel: ObservableObject {
         store.appendMessage(userMsg, toConversationID: threadID)
         store.recordActivity(title: "Chatted with \(store.settings.companionName)", category: "Chat", sfSymbol: "bubble.left.and.bubble.right.fill")
 
+        if store.settings.memoryEnabled {
+            memoryManager.extractMemorySuggestionIfAppropriate(from: sanitized)
+        }
+
         isGenerating = true
         streamingText = ""
         companionState.setMood(.thinking, customStatus: "Thinking...")
@@ -100,25 +136,48 @@ public final class ConversationViewModel: ObservableObject {
         let history = activeConversation?.messages ?? []
         let personality = activePersonality
         let companionName = store.settings.companionName
+        let memories = store.settings.memoryEnabled
+            ? memoryManager.retrieveRelevantMemories(for: sanitized)
+            : []
+        let config = store.settings.inferenceConfig
+        let preference = store.settings.providerPreference
+        let autoSummarize = store.settings.autoSummarizeLongChats
 
         let reply = await engine.respond(
             to: sanitized,
             history: history,
             personality: personality,
             companionName: companionName,
-            isComfortMode: isComfortMode
+            relevantMemories: memories,
+            inferenceConfig: config,
+            providerPreference: preference,
+            isComfortMode: isComfortMode,
+            summarizeOlderTurns: autoSummarize
         ) { [weak self] partial, source in
-            await MainActor.run {
-                self?.streamingText = partial
-                self?.streamingSource = source
+            await MainActor.run { [weak self] in
+                guard let self, self.isGenerating else { return }
+                self.streamingText = partial
+                self.streamingSource = source
+                self.streamingManager.updatePartial(text: partial, source: source)
+                onStreamChunk?(partial)
             }
         }
 
         isGenerating = false
         streamingText = ""
+        streamingManager.finishStream(metrics: reply.metrics)
+        lastGenerationMetrics = reply.metrics
+
         store.appendMessage(reply.message, toConversationID: threadID, updateTitleIfDefault: false)
         companionState.setMood(reply.suggestedMood)
-        HapticsManager.shared.tap(intensity: 0.4)
+
+        if reply.emergencyResult.level != .none {
+            activeEmergencyBanner = reply.emergencyResult
+            HapticsManager.shared.warning()
+        } else {
+            activeEmergencyBanner = nil
+            HapticsManager.shared.tap(intensity: 0.4)
+        }
     }
 
     public func regenerateMessage(_ message: ChatMessage) async {
@@ -127,25 +186,41 @@ public final class ConversationViewModel: ObservableObject {
         let precedingUsers = thread.messages[0..<idx].reversed().first { $0.role == .user }
         guard let prompt = precedingUsers?.content else { return }
 
+        guard streamingManager.beginStream(source: .localLLM, cancelHandler: { [engine] in
+            await engine.cancelActiveGeneration()
+        }) else {
+            return
+        }
+
         isGenerating = true
         streamingText = ""
         companionState.setMood(.thinking)
 
         let history = Array(thread.messages.prefix(idx))
+        let memories = store.settings.memoryEnabled ? memoryManager.retrieveRelevantMemories(for: prompt) : []
+
         let reply = await engine.respond(
             to: prompt,
             history: history,
             personality: activePersonality,
-            companionName: store.settings.companionName
+            companionName: store.settings.companionName,
+            relevantMemories: memories,
+            inferenceConfig: store.settings.inferenceConfig,
+            providerPreference: store.settings.providerPreference,
+            summarizeOlderTurns: store.settings.autoSummarizeLongChats
         ) { [weak self] partial, source in
-            await MainActor.run {
-                self?.streamingText = partial
-                self?.streamingSource = source
+            await MainActor.run { [weak self] in
+                guard let self, self.isGenerating else { return }
+                self.streamingText = partial
+                self.streamingSource = source
+                self.streamingManager.updatePartial(text: partial, source: source)
             }
         }
 
         isGenerating = false
         streamingText = ""
+        streamingManager.finishStream(metrics: reply.metrics)
+        lastGenerationMetrics = reply.metrics
         store.replaceMessageContent(messageID: message.id, newContent: reply.message.content, source: reply.message.source)
         companionState.setMood(reply.suggestedMood)
     }

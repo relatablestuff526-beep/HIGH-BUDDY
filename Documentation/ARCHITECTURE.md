@@ -1,35 +1,60 @@
-# HIGH BUDDY Architecture
+# HIGH BUDDY 2.0 — System Architecture
 
-## Modular Layering
+## Overview
 
-HIGH BUDDY separates UI, orchestration, on-device intelligence, audio/speech hardware, safety routing, persistence, and integrations into focused modules:
+HIGH BUDDY 2.0 is a native SwiftUI iOS application (minimum deployment target **iOS 17.0**) built around a local-first, privacy-preserving on-device LLM stack powered by **`llama.cpp` + Metal**, while preserving every offline entertainment, voice, comfort, safety, widget, and persistence subsystem from v1.0.
 
-| Folder | Responsibility |
-| --- | --- |
-| `App/` | `@main` entry point (`HighBuddyApp`), DI container (`AppContainer`), navigation & deep links (`AppRouter`, `RootView`), onboarding, biometric lock overlay. |
-| `Core/` | Pure domain models (`ChatModels`, `PersonalityModels`, `SafetyModels`, `EntertainmentModels`, `SessionModels`, `SettingsModels`, `AmbientModels`, `PublicAPIModels`) and utilities (`HapticsManager`, `TextSanitizer`, `DateFormatting`, `SharedAppGroup`). |
-| `DesignSystem/` | OLED black & graphite tokens (`HBTheme`), `GlassCard`, `AmbientGradientBackground`, `PrimaryActionButton`, empty/loading/error views, typography. |
-| `Companion/` | Expressive animated character (`CompanionAvatarView` with 8 moods & 4 styles), live `CompanionWaveformView`, and `CompanionStateController`. |
-| `Dashboard/` | Central `HomeDashboardView` with greeting, companion avatar, quick Chat/Voice/Comfort/Ambient/Session cards, suggestions, and recent activity. |
-| `Conversation/` | `ConversationEngine`, `ConversationViewModel`, `ChatView`, `ConversationListView`, `MessageBubbleView`, and on-device Apple Vision `VisionTextScannerView`. |
-| `AIEngine/` & `AIProviders/` | Modular `AIProvider` protocol, `AIProviderRegistry`, `FoundationModelsProvider` (`#if canImport(FoundationModels)`), `NaturalLanguageOnDeviceProvider` (`NLTagger`), `DeterministicConversationEngine`, `EntertainmentContentEngine`, and `SupportiveConversationEngine`. |
-| `Voice/` & `Speech/` | `AudioSessionManager`, `VoiceActivityMonitor`, `SpeechRecognitionService`, `SpeechSynthesisService`, `VoiceCompanionViewModel`, and `VoiceCompanionView`. |
-| `Personalities/` | 7 built-in personalities + Custom Personality editor (`PersonalityCatalog`, `PersonalityPickerView`, `CustomPersonalityEditorView`). |
-| `Entertainment/`, `Games/`, `Stories/`, `Facts/` | Complete offline catalogs and interactive UIs for Random Questions, Would You Rather, 5 branching stories, 32 Weird Facts, and 8 playable mini games. |
-| `Comfort/` & `Safety/` | `SafetyCompanionView`, `TrustedContactSheet`, `ComfortModeView`, `BreathingExerciseView`, `GroundingExerciseView`, `BedtimeModeView`. |
-| `Sessions/` | Optional private session tracking (`SessionManager`, `SessionsView`). |
-| `Ambient/` | Real-time procedural `AVAudioEngine` DSP synthesizer (`AmbientAudioEngine`) and `AmbientVisualCanvas`. |
-| `Networking/` & `Integrations/` | Testable `HTTPClient`, `NetworkError`, and free keyless clients for Open-Meteo, Wikipedia, Open Library, and iTunes Search. |
-| `Persistence/` & `Security/` | SwiftData `@Model` schema (`SwiftDataModels`), `PersistenceStore`, `KeychainStore`, `BiometricAuthService`, and `PrivacyAuditInfo`. |
-| `Widgets/` & `AppIntents/` | 4 WidgetKit Home Screen widgets sharing App Group `group.com.highbuddy.app` + 5 Siri/Shortcuts App Intents. |
+```
+HIGH-BUDDY/
+├── App/                  # Entry point, AppContainer DI, AppRouter, RootView, Onboarding
+├── Core/                 # Shared domain models (Chat, Personality, Settings, ResponseSource)
+├── DesignSystem/         # OLED theme tokens, ambient gradients, glass cards, waveforms
+├── Dashboard/            # HomeDashboardView with Active Local Model indicator
+├── Companion/            # 8-mood animated CompanionAvatarView & CompanionStateController
+├── Conversation/         # ChatView, MessageBubbleView, ConversationViewModel
+├── AIEngine/             # Modular AI core:
+│   ├── AIProvider.swift
+│   ├── AIConversationEngine.swift
+│   ├── AIProviderRegistry.swift
+│   ├── AIModelRegistry.swift
+│   ├── AIModelManager.swift
+│   ├── AIInferenceConfiguration.swift
+│   ├── AIContextManager.swift
+│   ├── AIStreamingManager.swift
+│   ├── AIResponseProcessor.swift
+│   ├── DevicePerformanceMonitor.swift
+│   ├── AIBenchmarkSuite.swift
+│   ├── DeterministicConversationEngine.swift
+│   └── SupportiveConversationEngine.swift
+├── AIProviders/
+│   ├── LlamaCppProvider/          # Primary default: native llama.cpp C-API + Metal actor
+│   ├── AppleFoundationProvider/   # Optional secondary (iOS 26+ Apple Intelligence)
+│   ├── LiteRTProvider/            # Modular extensible LiteRT-LM provider slot
+│   └── NaturalLanguageOnDeviceProvider.swift  # Offline iOS 17+ NLP fallback
+├── Memory/               # 3-Layer Memory (Short-Term, Session, User-Approved Persistent)
+├── ModelLibrary/         # Model Library, Download Manager, Config Sheet, Benchmark UI
+├── Voice/ & Speech/      # Streaming sentence-chunked TTS + Speech Recognition + VAD
+├── Personalities/        # 8 distinct behavioral personalities + Custom slider editor
+├── Entertainment/ Games/ Stories/ Facts/  # Full offline entertainment suite
+├── Comfort/ & Ambient/   # Guided breathing, grounding, procedural AVAudioEngine soundscapes
+├── Safety/               # Minimal EmergencySafetyGuard + SafetyCompanionView + Trusted Contact
+├── Sessions/             # Optional private session check-in & history
+├── Integrations/ & Networking/ # Optional keyless public APIs + on-device Vision OCR
+├── Persistence/ & Security/    # SwiftData + Keychain + Face ID + JSON Export/Import
+├── Widgets/ & AppIntents/      # 4 WidgetKit widgets + 5 App Intents shortcuts
+└── Tests/                # UnitTests, IntegrationTests, UITests
+```
 
-## Conversation Routing Pipeline
+## Conversation Pipeline (`AIConversationEngine`)
 
-Every user turn passes through `ConversationEngine` in priority order:
-
-1. **Input Sanitization** (`TextSanitizer`)
-2. **Supportive Engine** (`SupportiveConversationEngine`) — Activated in Comfort Mode or for emotional support prompts.
-3. **Entertainment Engine** (`EntertainmentContentEngine`) — Handles direct requests for offline jokes, facts, riddles, Would You Rather, random questions, or mini-stories.
-4. **Modular AI Providers** (`AIProviderRegistry`) — Uses Apple `FoundationModels` if compiled and available on-device, then Apple `NaturalLanguage` on-device NLP, and finally `DeterministicConversationEngine`.
-
-Every message carries an explicit `ResponseSource` badge so deterministic or NLP replies are never misrepresented as LLM output.
+1. **Sanitization**: Control-character removal and length normalization (`TextSanitizer`).
+2. **Minimal Emergency Safety Check (`EmergencySafetyGuard`)**: Independent of personality prompts; triggers **only** on explicit immediate medical emergencies, explicit self-harm crises, or explicit impaired-driving intent. Ordinary chats, jokes, and idioms pass through untouched.
+3. **3-Layer Context Assembly (`AIContextManager` + `MemoryManager`)**:
+   - **Short-Term Memory**: Sliding window of recent turns constrained to the active model's token budget (`contextLength - maxResponseTokens`). Older turns are condensed into a compact rolling summary to prevent KV-cache overflow.
+   - **Session Memory**: Ephemeral context notes for the current session.
+   - **Persistent Memory**: User-approved SwiftData memories injected strictly via keyword relevance scoring (never dumping all memories into every prompt).
+4. **Local Neural Inference (`LlamaCppProvider` → `LlamaCppRuntime`)**:
+   - Primary default provider on `arm64` iOS devices via Metal GPU offloading (`n_gpu_layers = 99`) and adaptive thermal/RAM throttling (`DevicePerformanceMonitor`).
+   - Streams tokens live to both Text Chat and Voice Mode (sentence-chunked `AVSpeechSynthesizer` queuing).
+   - `AIResponseProcessor` strips hidden `<think>...</think>` blocks, trims stop tokens, removes robotic prefixes, and collapses repetition loops.
+5. **Honest Fallback**: If running on iOS Simulator or if no GGUF model is currently installed, gracefully falls back to optional Apple Foundation Models (if opted in and supported), Offline Supportive/Entertainment engines, or `NaturalLanguageOnDeviceProvider`, always badging every reply with its real `ResponseSource`.

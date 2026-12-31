@@ -19,6 +19,8 @@ public enum DeepLinkDestination: Equatable, Sendable {
     case sessions
     case ambient
     case randomQuestion
+    case models
+    case memory
 
     public static func parse(url: URL) -> DeepLinkDestination? {
         guard url.scheme?.lowercased() == "highbuddy" else { return nil }
@@ -42,6 +44,10 @@ public enum DeepLinkDestination: Equatable, Sendable {
             return .ambient
         case "question":
             return .randomQuestion
+        case "models":
+            return .models
+        case "memory":
+            return .memory
         default:
             return .home
         }
@@ -55,6 +61,8 @@ public final class AppRouter: ObservableObject {
     @Published public var showSafetySheet: Bool = false
     @Published public var showSessionsSheet: Bool = false
     @Published public var showAmbientSheet: Bool = false
+    @Published public var showModelLibrarySheet: Bool = false
+    @Published public var showMemoryCenterSheet: Bool = false
     @Published public var pendingChatPrompt: String?
 
     public init() {}
@@ -81,6 +89,10 @@ public final class AppRouter: ObservableObject {
         case .randomQuestion:
             pendingChatPrompt = "Ask me a random question!"
             selectedTab = .chat
+        case .models:
+            showModelLibrarySheet = true
+        case .memory:
+            showMemoryCenterSheet = true
         }
     }
 }

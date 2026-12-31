@@ -14,6 +14,7 @@ public final class SpeechSynthesisService: NSObject, ObservableObject {
 
     private let synthesizer = AVSpeechSynthesizer()
     private var pulseTask: Task<Void, Never>?
+    private var pendingUtteranceCount: Int = 0
 
     public override init() {
         super.init()
@@ -47,13 +48,33 @@ public final class SpeechSynthesisService: NSObject, ObservableObject {
             return
         }
 
-        if synthesizer.isSpeaking {
+        if synthesizer.isSpeaking || pendingUtteranceCount > 0 {
             synthesizer.stopSpeaking(at: .immediate)
+            pendingUtteranceCount = 0
         }
 
+        currentSpokenText = cleaned
+        enqueueInternal(cleaned, voiceIdentifier: voiceIdentifier, rate: rate, preDelay: 0.05)
+    }
+
+    /// Appends a streamed sentence chunk onto the live speech queue without interrupting already queued audio.
+    public func enqueueChunk(_ text: String, voiceIdentifier: String = "", rate: Float = 0.49) {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        guard !isMuted else { return }
+
+        if currentSpokenText.isEmpty {
+            currentSpokenText = cleaned
+        } else {
+            currentSpokenText += " " + cleaned
+        }
+        enqueueInternal(cleaned, voiceIdentifier: voiceIdentifier, rate: rate, preDelay: pendingUtteranceCount == 0 ? 0.03 : 0.0)
+    }
+
+    private func enqueueInternal(_ text: String, voiceIdentifier: String, rate: Float, preDelay: TimeInterval) {
         try? AudioSessionManager.shared.configureForVoiceConversation()
 
-        let utterance = AVSpeechUtterance(string: cleaned)
+        let utterance = AVSpeechUtterance(string: text)
         if !voiceIdentifier.isEmpty, let chosen = AVSpeechSynthesisVoice(identifier: voiceIdentifier) {
             utterance.voice = chosen
         } else {
@@ -61,24 +82,26 @@ public final class SpeechSynthesisService: NSObject, ObservableObject {
         }
         utterance.rate = min(max(rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
         utterance.pitchMultiplier = 1.02
-        utterance.preUtteranceDelay = 0.05
+        utterance.preUtteranceDelay = preDelay
 
-        currentSpokenText = cleaned
+        pendingUtteranceCount += 1
         isSpeaking = true
         startEnergyPulse()
         synthesizer.speak(utterance)
     }
 
     public func stopSpeaking() {
+        pendingUtteranceCount = 0
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
         stopEnergyPulse()
         isSpeaking = false
+        currentSpokenText = ""
     }
 
     private func startEnergyPulse() {
-        pulseTask?.cancel()
+        guard pulseTask == nil else { return }
         pulseTask = Task { [weak self] in
             while !Task.isCancelled {
                 await MainActor.run {
@@ -105,16 +128,22 @@ extension SpeechSynthesisService: AVSpeechSynthesizerDelegate {
 
     nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
-            self.stopEnergyPulse()
-            self.isSpeaking = false
-            self.onSpeechFinished?()
+            self.pendingUtteranceCount = max(0, self.pendingUtteranceCount - 1)
+            if self.pendingUtteranceCount == 0 && !synthesizer.isSpeaking {
+                self.stopEnergyPulse()
+                self.isSpeaking = false
+                self.currentSpokenText = ""
+                self.onSpeechFinished?()
+            }
         }
     }
 
     nonisolated public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor in
+            self.pendingUtteranceCount = 0
             self.stopEnergyPulse()
             self.isSpeaking = false
+            self.currentSpokenText = ""
         }
     }
 }

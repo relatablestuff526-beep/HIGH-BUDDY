@@ -42,3 +42,9 @@ Secrets.plist
 *.log
 /dist/
 /artifacts/
+
+# Downloaded native frameworks & GGUF model weights (fetched in CI / Release or in-app)
+/Vendor/
+/BundledModels/*.gguf
+/BundledModels/*.part
+*.gguf

@@ -31,6 +31,8 @@ public struct CustomPersonalityEditorView: View {
                     traitSlider("Conversation Energy", value: $draft.energy, low: "Mellow", high: "Lively")
                     traitSlider("Formality", value: $draft.formality, low: "Super Casual", high: "Articulate")
                     traitSlider("Curiosity", value: $draft.curiosity, low: "Chill", high: "Deep Explorer")
+                    traitSlider("Enthusiasm", value: $draft.conversationalEnthusiasm, low: "Understated", high: "Upbeat")
+                    traitSlider("Personality Intensity", value: $draft.personalityIntensity, low: "Subtle", high: "Strong")
 
                     Picker("Response Length", selection: $draft.responseLength) {
                         ForEach(ResponseLengthPreference.allCases) { pref in

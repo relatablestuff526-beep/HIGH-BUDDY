@@ -1,32 +1,30 @@
-# HIGH BUDDY — Feature Implementation Registry
+# HIGH BUDDY 2.0 — Feature Implementation Registry
 
 Status legend:
-- **IMPLEMENTED**: Fully built, wired end-to-end, and verified via build/tests.
-- **PARTIALLY IMPLEMENTED**: Built with real functionality and clear hardware/SDK constraints documented.
-- **BLOCKED**: Cannot be executed in the current CI/remote environment.
-- **UNSUPPORTED**: Explicitly not supported on iOS or outside app constraints.
+- **IMPLEMENTED**: Fully built, wired in UI, and verified via automated tests or CI build.
+- **PARTIALLY IMPLEMENTED**: Core architecture/UI implemented; specific hardware or external runtime portions noted honestly.
+- **BLOCKED**: Cannot be executed in this headless Linux/Intel CI environment (e.g., physical iPhone hardware).
+- **UNSUPPORTED**: Explicitly not supported on iOS or outside local-first scope.
 
-| # | Feature Area | Status | Honest Technical Notes |
-| --- | --- | --- | --- |
-| 1 | Native iOS 17+ SwiftUI & XcodeGen Project | IMPLEMENTED | `project.yml` defines `HighBuddy`, `HighBuddyWidgets`, `HighBuddyUnitTests`, `HighBuddyIntegrationTests`, `HighBuddyUITests`. |
-| 2 | OLED Black & Graphite Design System + Light/Dark Themes | IMPLEMENTED | Full adaptive theme, 4 accent palettes, ambient gradients, glass cards, empty/loading/error states, Reduce Motion support. |
-| 3 | Custom App Icon & Launch Screen | IMPLEMENTED | 1024×1024 RGB PNG icon in `AppIcon.appiconset` + `UILaunchScreen` using `LaunchBackground`. |
-| 4 | Onboarding Experience | IMPLEMENTED | 3-step onboarding for companion naming, starting personality, and privacy/safety disclosure. |
-| 5 | Home Dashboard & Animated Companion (8 Moods) | IMPLEMENTED | `CompanionAvatarView` animates Happy, Curious, Relaxed, Thinking, Talking, Listening, Supportive, Sleeping across 4 body styles. |
-| 6 | Text Conversation System (SwiftData) | IMPLEMENTED | Multi-thread chats, auto-titling, rename, search, delete, copy, regenerate, typing/streaming UI, timestamps, offline persistence. |
-| 7 | Modular AI Provider Architecture | IMPLEMENTED | `AIProvider` protocol & `AIProviderRegistry` with `FoundationModelsProvider`, `NaturalLanguageOnDeviceProvider`, and deterministic fallbacks. |
-| 8 | Apple Foundation Models Integration | PARTIALLY IMPLEMENTED | Real `#if canImport(FoundationModels)` + `@available(iOS 26.0, *)` streaming implementation compiled conditionally; requires iOS 26+ Apple Intelligence hardware to activate at runtime, transparently falling back to Apple NaturalLanguage NLP & local engines on iOS 17–18 / Simulator. |
-| 9 | Voice Companion (`Speech`, `AVSpeechSynthesizer`, `AVAudioEngine`) | PARTIALLY IMPLEMENTED | Complete push-to-talk, foreground hands-free VAD, live RMS waveform, voice/speed selection, interruption recovery, and permission error states implemented. Live microphone capture requires physical iOS hardware (unit-tested with mock buffers/muted TTS in Simulator CI). |
-| 10 | Continuous Background Voice Listening | UNSUPPORTED | Intentionally not claimed or implemented; iOS restricts continuous background mic capture and HIGH BUDDY never listens in the background for privacy. |
-| 11 | 7 Built-In + Custom Personalities | IMPLEMENTED | All 7 built-in presets + fully customizable sliders (humor, energy, formality, curiosity, length, voice, speed). |
-| 12 | Offline Entertainment Center (7 Sections + 8 Mini Games) | IMPLEMENTED | Random Questions (6 cats), Would You Rather (endless + absurdity), 5 branching Interactive Stories, 32 Weird Facts (8 cats), 8 playable Mini Games, Random Thoughts, Conversation Starters, Favorites. |
-| 13 | Comfort Mode | IMPLEMENTED | 4-4-6 Guided Breathing with Core Haptics, 5-4-3-2-1 Grounding, Bedtime Mode, Reduced Sensory & Quiet toggles, gentle hydration reminders. |
-| 14 | Safety Companion Hub & Trusted Contact | IMPLEMENTED | Dedicated `SafetyCompanionView` with Keychain-protected `TrustedContactSheet` shortcut, grounding guidance, and 911/988 quick links. Chat keyword interception (`SafetyClassifier.swift`) was removed per user request. |
-| 15 | Optional Private Session Tracking | IMPLEMENTED | Start/end, live duration, mood check-in, private notes, history, summaries, and full disable toggle. |
-| 16 | Procedural Ambient Soundscapes (`AVAudioEngine`) | IMPLEMENTED | 100% original real-time DSP synthesis (Rain, Ocean, Wind, White Noise, Forest Breeze) with volume, sleep timer, animated visual canvas, and external music app launchers. |
-| 17 | Free Keyless Public APIs | IMPLEMENTED | Open-Meteo, Wikipedia REST, Open Library, and iTunes Search with timeout, rate-limit, offline, and malformed-JSON handling. |
-| 18 | On-Device Apple Vision Scanner | IMPLEMENTED | `PhotosPicker` + `VNRecognizeTextRequest` + `VNClassifyImageRequest` completely on-device inside Chat. |
-| 19 | Privacy, Security, Biometrics & Local Backup | IMPLEMENTED | `PrivacyInfo.xcprivacy`, Keychain contact storage, `LocalAuthentication` Face ID/Touch ID lock, validated JSON export/import, and full local data wipe. |
-| 20 | WidgetKit Home Screen Widgets (4 Widgets) | IMPLEMENTED | Companion Shortcut, Daily Question, Weird Fact, and Comfort Mode widgets in `HighBuddyWidgets` extension with App Group sync. |
-| 21 | Siri / Shortcuts App Intents (5 Intents) | IMPLEMENTED | Start Conversation, Open Voice Mode, Open Comfort Mode, Generate Random Question, Open Entertainment Center. |
-| 22 | Signed App Store / Direct-Install IPA | BLOCKED | No Apple Developer signing certificate or provisioning profile is present in the environment; Release workflow produces a validated **unsigned** `HIGH-BUDDY-v1.0.0.ipa` requiring developer re-signing before device installation. |
+| Feature | Status | Verification & Notes |
+| --- | --- | --- |
+| Primary Local Open-Weight LLM (`llama.cpp` b13844 + Metal) | **IMPLEMENTED** | Official XCFramework linked & embedded in arm64 Release build; real Qwen3.5 GGUF inference verified on macOS CI; iPhone Metal GPU throughput is **DEVICE-ONLY**. |
+| Bundled Offline Qwen3.5-2B-Q4_K_M inside `HIGH-BUDDY-v2.0.0.ipa` | **IMPLEMENTED** | Verified `GGUF` magic header & SHA-256 embedded in `Payload/HighBuddy.app/BundledModels/`. (Substituted from 3.03 GB 4B due to GitHub Releases 2 GiB asset limit; 4B is one-tap downloadable.) |
+| Model Library & Download Manager (Pause/Resume/Cancel/Retry/SHA-256) | **IMPLEMENTED** | Unit tested for GGUF header, SHA-256 pass/fail, truncation, bundled discovery, selection, deletion, and `.part` cleanup; UI tested. |
+| Flagship `Qwen3.5-4B-Q4_K_M` + `Gemma 4 E2B` + `Llama 3.2 3B` Catalog | **IMPLEMENTED** | Verified HTTPS Hugging Face repositories, licenses, templates (`chatML`, `gemma`, `llama3`), and memory advisories. |
+| Modular Optional Providers (Apple Foundation Models + LiteRT-LM) | **PARTIALLY IMPLEMENTED** | `AppleFoundationProvider` compiles for iOS 26+ Apple Intelligence devices; `LiteRTProvider` provides modular `AIProvider` integration slot pending `.litertlm` runtime framework bundling. |
+| Context Management & Rolling Summarization (`AIContextManager`) | **IMPLEMENTED** | Sliding token budget prevents KV-cache overflow and condenses older turns; unit tested on 40-turn threads. |
+| Output Hygiene (`AIResponseProcessor`) | **IMPLEMENTED** | Strips `<think>...</think>` reasoning traces, robotic prefixes, stop tokens, and repetitive tails; unit tested. |
+| 3-Layer Memory System (Short-Term, Session, User-Approved Persistent) | **IMPLEMENTED** | SwiftData persistence, sensitive info blocking, duplicate prevention, approval workflow, relevance scoring, search/edit/delete; unit & UI tested. |
+| 8 Distinct Personalities + Custom Sliders (incl. Enthusiasm & Intensity) | **IMPLEMENTED** | Distinct behavioral system prompts + personality-tuned sampling configs; unit tested. |
+| Voice Companion with Streaming Sentence-Chunked Local LLM Speech | **IMPLEMENTED** | Direct shared conversation context, sentence boundary chunking, instant interruption/cancellation, push-to-talk & foreground hands-free. Real mic hardware testing is **DEVICE-ONLY**. |
+| Minimal Emergency Safety Guard (`EmergencySafetyGuard`) | **IMPLEMENTED** | Escalates explicit emergencies/crisis/impaired driving independently of personality while leaving ordinary chats & harmless jokes uncensored; unit tested. |
+| Device Capability, Thermal & Memory Pressure Management | **IMPLEMENTED** | Runtime RAM/Metal/thermal inspection, adaptive context limits, memory-warning & background auto-unload; unit tested. |
+| Internal Benchmark Suite (`AIBenchmarkSuite` + UI) | **IMPLEMENTED** | Runs identical evaluation suite recording TTFT, tok/s, thermal state, RAM, and quality checks. |
+| Offline Entertainment Center (7 Sections + 8 Mini Games) | **IMPLEMENTED** | Preserved intact from v1.0; unit & UI tested. |
+| Comfort Mode, Procedural Ambient Audio, Safety Hub, Private Sessions | **IMPLEMENTED** | Preserved intact from v1.0; unit & UI tested. |
+| Optional Keyless Public APIs (Open-Meteo, Wikipedia, Open Library, iTunes) | **IMPLEMENTED** | Preserved intact; offline graceful degradation tested. |
+| Face ID Lock, Keychain Contact, SwiftData Persistence, JSON Export/Import | **IMPLEMENTED** | Preserved intact; unit & integration tested. |
+| 4 WidgetKit Widgets & 5 App Intents | **IMPLEMENTED** | Embedded `HighBuddyWidgets.appex` verified in Release archive. |
+| Signed App Store / Direct-Install IPA | **BLOCKED** | Unsigned IPA (`CODE_SIGNING_ALLOWED=NO`) because Apple Developer signing certificates are not present in CI. Requires re-signing with a developer certificate (Xcode / AltStore / SideStore / Sideloadly) to install on a physical iPhone. |
+| Continuous Background Microphone Listening | **UNSUPPORTED** | Intentionally omitted per iOS privacy and platform constraints; foreground Voice Mode only. |

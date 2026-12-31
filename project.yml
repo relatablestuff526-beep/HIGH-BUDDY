@@ -13,9 +13,9 @@ settings:
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
-    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "2"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
     SWIFT_STRICT_CONCURRENCY: minimal
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     CODE_SIGN_STYLE: Manual
@@ -46,6 +46,8 @@ targets:
       - path: Conversation
       - path: AIEngine
       - path: AIProviders
+      - path: Memory
+      - path: ModelLibrary
       - path: Voice
       - path: Speech
       - path: Personalities
@@ -78,10 +80,40 @@ targets:
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/Frameworks"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]":
+          - "$(inherited)"
+          - "$(SRCROOT)/Vendor/llama.xcframework/ios-arm64"
+        "OTHER_LDFLAGS[sdk=iphoneos*]":
+          - "$(inherited)"
+          - "-framework"
+          - "llama"
+          - "-framework"
+          - "Accelerate"
+          - "-framework"
+          - "Metal"
+          - "-framework"
+          - "MetalKit"
+          - "-lc++"
         ENABLE_PREVIEWS: YES
     dependencies:
       - target: HighBuddyWidgets
         embed: true
+    postBuildScripts:
+      - name: Embed llama.framework (iOS Device)
+        script: |
+          if [ "${PLATFORM_NAME}" = "iphoneos" ] && [ -d "${SRCROOT}/Vendor/llama.xcframework/ios-arm64/llama.framework" ]; then
+            mkdir -p "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+            rm -rf "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/llama.framework"
+            cp -R "${SRCROOT}/Vendor/llama.xcframework/ios-arm64/llama.framework" "${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/llama.framework"
+            echo "Embedded ios-arm64 llama.framework into ${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+          fi
+      - name: Embed Bundled GGUF Models (If Present)
+        script: |
+          if [ -d "${SRCROOT}/BundledModels" ] && ls "${SRCROOT}/BundledModels"/*.gguf >/dev/null 2>&1; then
+            mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/BundledModels"
+            cp -f "${SRCROOT}/BundledModels"/*.gguf "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/BundledModels/"
+            echo "Embedded bundled GGUF model(s) into app bundle resources."
+          fi
 
   HighBuddyWidgets:
     type: app-extension

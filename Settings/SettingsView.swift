@@ -5,9 +5,16 @@ public struct SettingsView: View {
     @ObservedObject public var store: PersistenceStore
     @ObservedObject public var biometricAuth: BiometricAuthService
     public let providerRegistry: AIProviderRegistry
+    public let activeModelName: String
+    public let memoryCount: Int
+    public let performanceMonitor: DevicePerformanceMonitor
+    public let onOpenModelLibrary: () -> Void
+    public let onOpenMemoryCenter: () -> Void
+    public let onDidWipeAllData: () -> Void
 
     @State private var showPersonalityPicker = false
     @State private var showTrustedContact = false
+    @State private var showModelConfig = false
     @State private var showWipeConfirmation = false
     @State private var showDeleteChatsConfirmation = false
     @State private var exportURL: URL?
@@ -17,15 +24,84 @@ public struct SettingsView: View {
     public init(
         store: PersistenceStore,
         biometricAuth: BiometricAuthService,
-        providerRegistry: AIProviderRegistry
+        providerRegistry: AIProviderRegistry,
+        activeModelName: String = "Local LLM",
+        memoryCount: Int = 0,
+        performanceMonitor: DevicePerformanceMonitor = DevicePerformanceMonitor(),
+        onOpenModelLibrary: @escaping () -> Void = {},
+        onOpenMemoryCenter: @escaping () -> Void = {},
+        onDidWipeAllData: @escaping () -> Void = {}
     ) {
         self.store = store
         self.biometricAuth = biometricAuth
         self.providerRegistry = providerRegistry
+        self.activeModelName = activeModelName
+        self.memoryCount = memoryCount
+        self.performanceMonitor = performanceMonitor
+        self.onOpenModelLibrary = onOpenModelLibrary
+        self.onOpenMemoryCenter = onOpenMemoryCenter
+        self.onDidWipeAllData = onDidWipeAllData
     }
 
     public var body: some View {
         Form {
+            // Local AI & Memory (HIGH BUDDY 2.0)
+            Section {
+                Button(action: onOpenModelLibrary) {
+                    HStack {
+                        Label("Model Library & Downloads", systemImage: "cpu.fill")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(activeModelName)
+                            .font(.caption)
+                            .foregroundStyle(HBTheme.cyan)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("settings-model-library-button")
+
+                Button {
+                    showModelConfig = true
+                } label: {
+                    HStack {
+                        Label("Inference & Generation Settings", systemImage: "slider.horizontal.3")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(store.settings.providerPreference.rawValue)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Button(action: onOpenMemoryCenter) {
+                    HStack {
+                        Label("Memory Center (3-Layer)", systemImage: "brain.head.profile")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("\(memoryCount) saved")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("settings-memory-center-button")
+
+                Toggle("Auto-Unload Model in Background", isOn: $store.settings.autoUnloadOnBackground)
+            } header: {
+                Text("Local AI & Memory")
+            } footer: {
+                Text("All language model inference runs privately on your iPhone using llama.cpp + Metal. No cloud inference or API keys.")
+            }
+
             // Companion Identity
             Section("Companion") {
                 HStack {
@@ -83,6 +159,7 @@ public struct SettingsView: View {
                     Slider(value: $store.settings.voiceSpeakingRate, in: 0.35...0.65)
                 }
 
+                Toggle("Stream Spoken Sentences Live", isOn: $store.settings.streamingVoiceSpeechEnabled)
                 Toggle("Hands-Free Voice Mode", isOn: $store.settings.handsFreeVoiceEnabled)
                 Toggle("Haptic Feedback", isOn: $store.settings.hapticsEnabled)
                 Toggle("Sound Effects", isOn: $store.settings.soundEffectsEnabled)
@@ -119,7 +196,7 @@ public struct SettingsView: View {
                             Text(item.name)
                                 .font(.subheadline.weight(.semibold))
                             Spacer()
-                            Text(item.available ? "Active" : "Fallback")
+                            Text(item.available ? "Ready" : "Unavailable")
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(item.available ? HBTheme.emerald : HBTheme.amber)
                         }
@@ -129,7 +206,7 @@ public struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("On-Device Intelligence Status")
+                Text("On-Device Provider Architecture")
             } footer: {
                 Text("HIGH BUDDY never sends private chats to cloud AI servers and clearly badges every reply's real source.")
             }
@@ -210,7 +287,7 @@ public struct SettingsView: View {
                 HStack {
                     Text("Version")
                     Spacer()
-                    Text("1.0.0 (Local-First)")
+                    Text("2.0.0 (Local-First LLM)")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -221,6 +298,9 @@ public struct SettingsView: View {
         }
         .sheet(isPresented: $showTrustedContact) {
             TrustedContactSheet(store: store)
+        }
+        .sheet(isPresented: $showModelConfig) {
+            ModelConfigurationSheet(store: store, performanceMonitor: performanceMonitor)
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
             switch result {
@@ -248,6 +328,7 @@ public struct SettingsView: View {
         .confirmationDialog("Erase all local data?", isPresented: $showWipeConfirmation, titleVisibility: .visible) {
             Button("Erase Everything", role: .destructive) {
                 store.wipeAllLocalData()
+                onDidWipeAllData()
                 LocalNotificationManager.shared.cancelAllReminders()
                 HapticsManager.shared.warning()
             }

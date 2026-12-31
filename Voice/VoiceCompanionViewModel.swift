@@ -16,7 +16,7 @@ public final class VoiceCompanionViewModel: ObservableObject {
     @Published public var isHandsFreeMode: Bool = false
     @Published public var lastUserTranscript: String = ""
     @Published public var lastBuddyReply: String = ""
-    @Published public var lastReplySource: ResponseSource = .onDeviceNLP
+    @Published public var lastReplySource: ResponseSource = .localLLM
     @Published public var errorBanner: String?
 
     public let recognitionService: SpeechRecognitionService
@@ -24,6 +24,7 @@ public final class VoiceCompanionViewModel: ObservableObject {
     public let conversationViewModel: ConversationViewModel
 
     private var cancellables = Set<AnyCancellable>()
+    private var isGeneratingReply: Bool = false
 
     public init(
         recognitionService: SpeechRecognitionService,
@@ -62,7 +63,7 @@ public final class VoiceCompanionViewModel: ObservableObject {
 
         synthesisService.onSpeechFinished = { [weak self] in
             guard let self else { return }
-            if self.state == .speaking {
+            if self.state == .speaking && !self.isGeneratingReply {
                 self.state = .idle
                 self.conversationViewModel.companionState.setMood(.happy)
                 if self.isHandsFreeMode {
@@ -95,9 +96,11 @@ public final class VoiceCompanionViewModel: ObservableObject {
     }
 
     public func toggleMicrophone() async {
-        // Interrupt Buddy immediately if Buddy is currently speaking
-        if synthesisService.isSpeaking {
+        // Interrupt Buddy immediately if Buddy is currently speaking or generating
+        if synthesisService.isSpeaking || isGeneratingReply {
+            conversationViewModel.cancelGeneration()
             synthesisService.stopSpeaking()
+            isGeneratingReply = false
         }
 
         if recognitionService.isListening {
@@ -111,8 +114,10 @@ public final class VoiceCompanionViewModel: ObservableObject {
     }
 
     public func startPushToTalk() async {
-        if synthesisService.isSpeaking {
+        if synthesisService.isSpeaking || isGeneratingReply {
+            conversationViewModel.cancelGeneration()
             synthesisService.stopSpeaking()
+            isGeneratingReply = false
         }
         await startListening(overrideHandsFree: false)
     }
@@ -136,6 +141,8 @@ public final class VoiceCompanionViewModel: ObservableObject {
     }
 
     public func stopAll() {
+        isGeneratingReply = false
+        conversationViewModel.cancelGeneration()
         recognitionService.stopListening(commitTranscript: false)
         synthesisService.stopSpeaking()
         state = .idle
@@ -155,26 +162,85 @@ public final class VoiceCompanionViewModel: ObservableObject {
         }
 
         lastUserTranscript = cleaned
+        lastBuddyReply = ""
         state = .processing
+        isGeneratingReply = true
         conversationViewModel.companionState.setMood(.thinking, customStatus: "Thinking...")
 
-        await conversationViewModel.sendMessage(cleaned)
+        let streamVoiceEnabled = conversationViewModel.store.settings.streamingVoiceSpeechEnabled && !synthesisService.isMuted
+        let voiceID = conversationViewModel.store.settings.selectedVoiceIdentifier
+        let rate = conversationViewModel.store.settings.voiceSpeakingRate
+        var spokenPrefixCount = 0
+
+        await conversationViewModel.sendMessage(cleaned) { [weak self] partialText in
+            guard let self, self.isGeneratingReply else { return }
+            self.lastBuddyReply = partialText
+            self.lastReplySource = self.conversationViewModel.streamingSource
+
+            guard streamVoiceEnabled else { return }
+            let remaining = String(partialText.dropFirst(min(spokenPrefixCount, partialText.count)))
+            if let sentenceEnd = Self.findCompleteSentenceBoundary(in: remaining) {
+                let sentence = String(remaining[..<sentenceEnd]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let consumedCount = remaining.distance(from: remaining.startIndex, to: sentenceEnd)
+                spokenPrefixCount += consumedCount
+                if !sentence.isEmpty {
+                    self.state = .speaking
+                    self.conversationViewModel.companionState.setMood(.talking, customStatus: "Speaking...")
+                    self.synthesisService.enqueueChunk(sentence, voiceIdentifier: voiceID, rate: rate)
+                }
+            }
+        }
+
+        let wasInterrupted = !isGeneratingReply
+        isGeneratingReply = false
+        guard !wasInterrupted else { return }
 
         if let reply = conversationViewModel.activeConversation?.messages.last(where: { $0.role == .assistant }) {
             lastBuddyReply = reply.content
             lastReplySource = reply.source
-            state = .speaking
-            conversationViewModel.companionState.setMood(.talking, customStatus: "Speaking...")
-            synthesisService.speak(
-                reply.content,
-                voiceIdentifier: conversationViewModel.store.settings.selectedVoiceIdentifier,
-                rate: conversationViewModel.store.settings.voiceSpeakingRate
-            )
+
             if synthesisService.isMuted {
                 state = .idle
+                conversationViewModel.companionState.setMood(.happy)
+                return
+            }
+
+            if streamVoiceEnabled && spokenPrefixCount > 0 {
+                let tail = String(reply.content.dropFirst(min(spokenPrefixCount, reply.content.count)))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !tail.isEmpty {
+                    state = .speaking
+                    conversationViewModel.companionState.setMood(.talking, customStatus: "Speaking...")
+                    synthesisService.enqueueChunk(tail, voiceIdentifier: voiceID, rate: rate)
+                } else if !synthesisService.isSpeaking {
+                    state = .idle
+                    conversationViewModel.companionState.setMood(.happy)
+                }
+            } else {
+                state = .speaking
+                conversationViewModel.companionState.setMood(.talking, customStatus: "Speaking...")
+                synthesisService.speak(reply.content, voiceIdentifier: voiceID, rate: rate)
             }
         } else {
             state = .idle
         }
+    }
+
+    /// Detects a natural sentence boundary for low-latency streaming TTS without chopping abbreviations or fragments.
+    public static func findCompleteSentenceBoundary(in text: String) -> String.Index? {
+        guard text.count >= 28 else { return nil }
+        let terminators: Set<Character> = [".", "!", "?", "\n"]
+        var index = text.startIndex
+        while index < text.endIndex {
+            let char = text[index]
+            let nextIndex = text.index(after: index)
+            if terminators.contains(char) {
+                if nextIndex == text.endIndex || text[nextIndex].isWhitespace {
+                    return nextIndex
+                }
+            }
+            index = nextIndex
+        }
+        return nil
     }
 }

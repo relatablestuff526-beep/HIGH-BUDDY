@@ -2,10 +2,14 @@ import SwiftUI
 
 public struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
 
     @ObservedObject public var viewModel: ConversationViewModel
     @ObservedObject public var speechService: SpeechSynthesisService
+    public let activeModelLabel: String
     public let onOpenVoice: () -> Void
+    public let onOpenModelLibrary: () -> Void
+    public let onOpenSafety: () -> Void
 
     @State private var showConversationsSheet = false
     @State private var showPersonalitySheet = false
@@ -15,11 +19,17 @@ public struct ChatView: View {
     public init(
         viewModel: ConversationViewModel,
         speechService: SpeechSynthesisService,
-        onOpenVoice: @escaping () -> Void
+        activeModelLabel: String,
+        onOpenVoice: @escaping () -> Void,
+        onOpenModelLibrary: @escaping () -> Void,
+        onOpenSafety: @escaping () -> Void
     ) {
         self.viewModel = viewModel
         self.speechService = speechService
+        self.activeModelLabel = activeModelLabel
         self.onOpenVoice = onOpenVoice
+        self.onOpenModelLibrary = onOpenModelLibrary
+        self.onOpenSafety = onOpenSafety
     }
 
     private var palette: AccentPalette { viewModel.store.settings.accentPalette }
@@ -33,6 +43,12 @@ public struct ChatView: View {
 
             VStack(spacing: 0) {
                 headerBar
+
+                if let emergency = viewModel.activeEmergencyBanner, emergency.level != .none {
+                    emergencyQuickCard(emergency)
+                        .padding(.horizontal)
+                        .padding(.top, 8)
+                }
 
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -102,7 +118,7 @@ public struct ChatView: View {
     }
 
     private var headerBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Button {
                 showConversationsSheet = true
             } label: {
@@ -118,18 +134,27 @@ public struct ChatView: View {
                     .foregroundStyle(HBTheme.primaryText(for: colorScheme))
                     .lineLimit(1)
 
-                Button {
-                    showPersonalitySheet = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: viewModel.activePersonality.sfSymbol)
-                            .font(.caption2)
-                        Text(viewModel.activePersonality.name)
-                            .font(.caption.weight(.medium))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .bold))
+                HStack(spacing: 8) {
+                    Button {
+                        showPersonalitySheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: viewModel.activePersonality.sfSymbol)
+                                .font(.caption2)
+                            Text(viewModel.activePersonality.name)
+                                .font(.caption2.weight(.semibold))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .foregroundStyle(HBTheme.cyan)
                     }
-                    .foregroundStyle(HBTheme.cyan)
+
+                    Button(action: onOpenModelLibrary) {
+                        Label(activeModelLabel, systemImage: "cpu.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(HBTheme.emerald)
+                            .lineLimit(1)
+                    }
                 }
             }
 
@@ -140,7 +165,7 @@ public struct ChatView: View {
                 HapticsManager.shared.tap()
             } label: {
                 Image(systemName: "square.and.pencil")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(HBTheme.primaryText(for: colorScheme))
                     .padding(8)
                     .background(Circle().fill(HBTheme.surface(for: colorScheme)))
@@ -159,6 +184,75 @@ public struct ChatView: View {
         .background(.ultraThinMaterial.opacity(colorScheme == .dark ? 0.55 : 0.85))
     }
 
+    private func emergencyQuickCard(_ result: EmergencySafetyResult) -> some View {
+        GlassCard(padding: 12, cornerRadius: 16, glowColor: HBTheme.coral) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(result.guidanceTitle ?? "Emergency Support", systemImage: "cross.case.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(HBTheme.coral)
+                    Spacer()
+                    Button {
+                        viewModel.activeEmergencyBanner = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    if result.showEmergency911 {
+                        Button {
+                            if let url = URL(string: "tel://911") { openURL(url) }
+                        } label: {
+                            Label("Call 911", systemImage: "phone.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(HBTheme.coral))
+                        }
+                    }
+
+                    if result.showCrisis988 {
+                        Button {
+                            if let url = URL(string: "tel://988") { openURL(url) }
+                        } label: {
+                            Label("Call 988", systemImage: "heart.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(HBTheme.violet))
+                        }
+                    }
+
+                    if result.showTrustedContact {
+                        Button {
+                            if let url = viewModel.store.settings.trustedContact.telURL {
+                                openURL(url)
+                            } else {
+                                onOpenSafety()
+                            }
+                        } label: {
+                            Label(
+                                viewModel.store.settings.trustedContact.isConfigured
+                                    ? "Call \(viewModel.store.settings.trustedContact.name)"
+                                    : "Trusted Contact",
+                                systemImage: "person.crop.circle.badge.checkmark"
+                            )
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(HBTheme.cyan))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private var emptyChatWelcome: some View {
         VStack(spacing: 18) {
             CompanionAvatarView(
@@ -174,7 +268,7 @@ public struct ChatView: View {
                 Text("Chat with \(viewModel.store.settings.companionName)")
                     .font(HBTypography.sectionTitle)
                     .foregroundStyle(HBTheme.primaryText(for: colorScheme))
-                Text("Active mode: \(viewModel.activePersonality.name) — \(viewModel.activePersonality.tagline)")
+                Text("\(viewModel.activePersonality.name) • \(activeModelLabel)")
                     .font(.footnote)
                     .foregroundStyle(HBTheme.secondaryText(for: colorScheme))
                     .multilineTextAlignment(.center)
@@ -220,16 +314,16 @@ public struct ChatView: View {
         HStack {
             VStack(alignment: .leading, spacing: 6) {
                 Label(
-                    viewModel.streamingText.isEmpty ? "Thinking..." : viewModel.streamingSource.badgeLabel,
-                    systemImage: "sparkles"
+                    viewModel.streamingText.isEmpty ? "Generating locally..." : viewModel.streamingSource.badgeLabel,
+                    systemImage: viewModel.streamingSource.sfSymbol
                 )
                 .font(HBTypography.badge)
-                .foregroundStyle(HBTheme.cyan)
+                .foregroundStyle(HBTheme.emerald)
 
                 if viewModel.streamingText.isEmpty {
                     HStack(spacing: 6) {
                         ProgressView().scaleEffect(0.8).tint(HBTheme.cyan)
-                        Text("\(viewModel.store.settings.companionName) is typing...")
+                        Text("\(viewModel.store.settings.companionName) is thinking...")
                             .font(.footnote)
                             .foregroundStyle(HBTheme.secondaryText(for: colorScheme))
                     }
@@ -277,20 +371,32 @@ public struct ChatView: View {
                     Task { await viewModel.sendDraft() }
                 }
 
-            Button {
-                isComposerFocused = false
-                Task { await viewModel.sendDraft() }
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(
-                        viewModel.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isGenerating
-                        ? HBTheme.secondaryText(for: colorScheme)
-                        : HBTheme.primaryAccent(for: palette)
-                    )
+            if viewModel.isGenerating {
+                Button {
+                    viewModel.cancelGeneration()
+                    HapticsManager.shared.tap()
+                } label: {
+                    Image(systemName: "stop.circle.fill")
+                        .font(.system(size: 32))
+                        .foregroundStyle(HBTheme.coral)
+                }
+                .accessibilityLabel("Stop generating")
+            } else {
+                Button {
+                    isComposerFocused = false
+                    Task { await viewModel.sendDraft() }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 32))
+                        .foregroundStyle(
+                            viewModel.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? HBTheme.secondaryText(for: colorScheme)
+                            : HBTheme.primaryAccent(for: palette)
+                        )
+                }
+                .disabled(viewModel.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Send message")
             }
-            .disabled(viewModel.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isGenerating)
-            .accessibilityLabel("Send message")
         }
         .padding(.horizontal)
         .padding(.vertical, 10)

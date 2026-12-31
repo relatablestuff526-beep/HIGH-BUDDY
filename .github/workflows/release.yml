@@ -7,18 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release tag version (e.g. v1.0.0)'
+        description: 'Release tag version (e.g. v2.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v2.0.0'
 
 permissions:
   contents: write
 
 jobs:
   package-and-release:
-    name: Build Release Archive, Unsigned IPA & Publish GitHub Release
+    name: Build Release Archive, Bundle Qwen3.5 GGUF into IPA & Publish GitHub Release
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 55
 
     steps:
       - name: Checkout repository
@@ -35,6 +35,15 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "ipa_name=HIGH-BUDDY-${TAG}.ipa" >> "$GITHUB_OUTPUT"
           echo "Building release for $TAG"
+
+      - name: Fetch Official llama.cpp XCFramework (b13844)
+        run: |
+          chmod +x Scripts/fetch_llama_xcframework.sh Scripts/fetch_bundled_model.sh
+          ./Scripts/fetch_llama_xcframework.sh
+
+      - name: Fetch & Verify Bundled Qwen3.5-2B-Q4_K_M GGUF Model
+        run: |
+          ./Scripts/fetch_bundled_model.sh
 
       - name: Install or verify XcodeGen
         run: |
@@ -61,7 +70,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee dist/archive.log
 
-      - name: Package & Validate Unsigned IPA
+      - name: Package & Validate Unsigned IPA (with Bundled Qwen3.5 LLM & llama.framework)
         run: |
           APP_PATH="dist/HighBuddy.xcarchive/Products/Applications/HighBuddy.app"
           test -d "$APP_PATH"
@@ -69,38 +78,48 @@ jobs:
           mkdir -p dist/Payload
           cp -R "$APP_PATH" dist/Payload/HighBuddy.app
 
-          (cd dist && zip -qry "${{ steps.ver.outputs.ipa_name }}" Payload)
+          # Store-mode (-0) zip avoids wasting minutes trying to deflate already-quantized GGUF weights
+          (cd dist && zip -0 -qry "${{ steps.ver.outputs.ipa_name }}" Payload)
           IPA_PATH="dist/${{ steps.ver.outputs.ipa_name }}"
           test -f "$IPA_PATH"
 
           echo "=== Validating IPA Structure ==="
-          unzip -l "$IPA_PATH" | head -n 60
+          unzip -l "$IPA_PATH" | head -n 70
 
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "dist/Payload/HighBuddy.app/Info.plist")
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "dist/Payload/HighBuddy.app/Info.plist")
           echo "Bundle ID: $BUNDLE_ID"
           echo "Marketing Version: $VERSION"
           test "$BUNDLE_ID" = "com.highbuddy.app"
+          test "$VERSION" = "2.0.0"
 
           test -f "dist/Payload/HighBuddy.app/HighBuddy"
           test -f "dist/Payload/HighBuddy.app/PrivacyInfo.xcprivacy"
           test -f "dist/Payload/HighBuddy.app/Assets.car"
+          test -f "dist/Payload/HighBuddy.app/Frameworks/llama.framework/llama"
+          test -f "dist/Payload/HighBuddy.app/BundledModels/Qwen3.5-2B-Q4_K_M.gguf"
+          test "$(head -c 4 dist/Payload/HighBuddy.app/BundledModels/Qwen3.5-2B-Q4_K_M.gguf)" = "GGUF"
           test -d "dist/Payload/HighBuddy.app/PlugIns/HighBuddyWidgets.appex"
 
           WIDGET_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "dist/Payload/HighBuddy.app/PlugIns/HighBuddyWidgets.appex/Info.plist")
           echo "Widget Bundle ID: $WIDGET_ID"
           test "$WIDGET_ID" = "com.highbuddy.app.widgets"
 
+          IPA_BYTES=$(wc -c < "$IPA_PATH" | tr -d ' ')
+          echo "IPA Size: $IPA_BYTES bytes"
+          # Ensure asset fits under GitHub Releases 2 GiB (2,147,483,648 byte) single-file limit
+          test "$IPA_BYTES" -lt 2147483648
+
           (cd dist && shasum -a 256 "${{ steps.ver.outputs.ipa_name }}" > SHA256SUMS.txt)
+          (cd dist/Payload/HighBuddy.app/BundledModels && shasum -a 256 Qwen3.5-2B-Q4_K_M.gguf >> ../../../SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
           ls -lh "$IPA_PATH"
 
-      - name: Upload Release Artifacts
+      - name: Upload Build Logs & Checksums
         uses: actions/upload-artifact@v4
         with:
-          name: high-buddy-release-${{ steps.ver.outputs.tag }}
+          name: high-buddy-release-logs-${{ steps.ver.outputs.tag }}
           path: |
-            dist/${{ steps.ver.outputs.ipa_name }}
             dist/SHA256SUMS.txt
             dist/archive.log
           retention-days: 30
