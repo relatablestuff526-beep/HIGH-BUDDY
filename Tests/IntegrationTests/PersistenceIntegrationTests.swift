@@ -57,4 +57,14 @@ final class PersistenceIntegrationTests: XCTestCase {
         XCTAssertTrue(store.favorites.isEmpty)
         XCTAssertTrue(store.recentActivities.isEmpty)
     }
+
+    func testInMemoryStoresIsolateSettingsAcrossInstances() {
+        let storeA = PersistenceStore(inMemory: true)
+        storeA.settings.hasCompletedOnboarding = true
+        storeA.settings.companionName = "Nebula"
+
+        let storeB = PersistenceStore(inMemory: true)
+        XCTAssertFalse(storeB.settings.hasCompletedOnboarding)
+        XCTAssertEqual(storeB.settings.companionName, "Buddy")
+    }
 }

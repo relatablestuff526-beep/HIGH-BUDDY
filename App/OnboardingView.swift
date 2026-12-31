@@ -55,6 +55,7 @@ public struct OnboardingView: View {
                             completeOnboarding()
                         }
                     }
+                    .accessibilityIdentifier("onboardingPrimaryButton")
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 16)

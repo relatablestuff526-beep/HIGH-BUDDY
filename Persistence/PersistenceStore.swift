@@ -37,8 +37,17 @@ public final class PersistenceStore: ObservableObject {
     @Published public private(set) var favorites: [FavoriteItem] = []
     @Published public private(set) var recentActivities: [RecentActivityItem] = []
 
-    public init(inMemory: Bool = false, defaults: UserDefaults = .standard, keychain: KeychainStore = KeychainStore()) {
-        self.defaults = defaults
+    public init(inMemory: Bool = false, defaults: UserDefaults? = nil, keychain: KeychainStore = KeychainStore()) {
+        if let defaults {
+            self.defaults = defaults
+        } else if inMemory {
+            let suiteName = "com.highbuddy.inmemory.\(UUID().uuidString)"
+            let ephemeral = UserDefaults(suiteName: suiteName) ?? .standard
+            ephemeral.removePersistentDomain(forName: suiteName)
+            self.defaults = ephemeral
+        } else {
+            self.defaults = .standard
+        }
         self.keychain = keychain
 
         let schema = Schema([

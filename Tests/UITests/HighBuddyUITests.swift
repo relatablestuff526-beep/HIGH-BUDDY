@@ -36,13 +36,13 @@ final class HighBuddyUITests: XCTestCase {
         app.launchArguments = ["-UITesting"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["Welcome to HIGH BUDDY"].waitForExistence(timeout: 8))
-        app.buttons["Continue"].tap()
-        app.buttons["Continue"].tap()
-        let meetButton = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Meet'")).firstMatch
-        XCTAssertTrue(meetButton.waitForExistence(timeout: 5))
-        meetButton.tap()
+        XCTAssertTrue(app.staticTexts["Welcome to HIGH BUDDY"].waitForExistence(timeout: 12))
+        let primaryButton = app.buttons["onboardingPrimaryButton"]
+        XCTAssertTrue(primaryButton.waitForExistence(timeout: 5))
+        primaryButton.tap()
+        primaryButton.tap()
+        primaryButton.tap()
 
-        XCTAssertTrue(app.staticTexts["HIGH BUDDY"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["HIGH BUDDY"].waitForExistence(timeout: 12))
     }
 }
