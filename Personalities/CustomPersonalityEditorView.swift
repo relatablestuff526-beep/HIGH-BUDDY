@@ -31,10 +31,13 @@ public struct CustomPersonalityEditorView: View {
                     traitSlider("Conversation Energy", value: $draft.energy, low: "Mellow", high: "Lively")
                     traitSlider("Formality", value: $draft.formality, low: "Super Casual", high: "Articulate")
                     traitSlider("Curiosity", value: $draft.curiosity, low: "Chill", high: "Deep Explorer")
+                    traitSlider("Creativity", value: $draft.creativity, low: "Grounded", high: "Imaginative")
+                    traitSlider("Emotional Warmth", value: $draft.emotionalWarmth, low: "Cool-Headed", high: "Deeply Warm")
+                    traitSlider("Conversational Initiative", value: $draft.conversationalInitiative, low: "Follows Lead", high: "Proactive")
                     traitSlider("Enthusiasm", value: $draft.conversationalEnthusiasm, low: "Understated", high: "Upbeat")
                     traitSlider("Personality Intensity", value: $draft.personalityIntensity, low: "Subtle", high: "Strong")
 
-                    Picker("Response Length", selection: $draft.responseLength) {
+                    Picker("Verbosity", selection: $draft.responseLength) {
                         ForEach(ResponseLengthPreference.allCases) { pref in
                             Text(pref.displayName).tag(pref)
                         }

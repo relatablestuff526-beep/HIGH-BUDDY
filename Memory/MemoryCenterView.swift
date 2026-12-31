@@ -35,6 +35,39 @@ public struct MemoryCenterView: View {
                 Text("HIGH BUDDY only injects memories relevant to your current message, never silently saves sensitive data, and requires your approval before saving persistent memories.")
             }
 
+            if !memoryManager.activeTopics.isEmpty || !memoryManager.lastSuppliedMemories.isEmpty || !memoryManager.sessionSummary.isEmpty {
+                Section("Active Context Inspection") {
+                    if !memoryManager.sessionSummary.isEmpty {
+                        Text(memoryManager.sessionSummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !memoryManager.activeTopics.isEmpty {
+                        HStack {
+                            Text("Active Topics")
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            Text(memoryManager.activeTopics.joined(separator: ", "))
+                                .font(.caption)
+                                .foregroundStyle(HBTheme.cyan)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                    if !memoryManager.lastSuppliedMemories.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Supplied to Last Prompt (\(memoryManager.lastSuppliedMemories.count)):")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HBTheme.emerald)
+                            ForEach(memoryManager.lastSuppliedMemories) { item in
+                                Text("• [\(item.layer.rawValue)] \(item.content)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+
             if !memoryManager.pendingSuggestions.isEmpty {
                 Section("Pending Suggestions (Needs Your Approval)") {
                     ForEach(memoryManager.pendingSuggestions) { suggestion in

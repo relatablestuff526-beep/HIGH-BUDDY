@@ -1,13 +1,14 @@
 import Foundation
 
-/// Central HIGH BUDDY 2.0 conversation engine.
+/// Central HIGH BUDDY 3.0 conversation engine.
 /// Pipeline:
 /// 1. Input sanitization
-/// 2. Minimal EmergencySafetyGuard (explicit immediate medical/self-harm/impaired-driving danger only)
-/// 3. Token-budgeted context + rolling summary + relevance-scored 3-layer memory assembly (AIContextManager)
-/// 4. Primary Local Open-Weight LLM (llama.cpp + Metal) with personality-tuned sampling parameters
-/// 5. Optional secondary providers (Apple Foundation / LiteRT-LM) when configured
-/// 6. Graceful offline NLP / Entertainment / Supportive fallback if no GGUF model is loaded (e.g., Simulator or before download)
+/// 2. Minimal EmergencySafetyGuard (explicit emergencies, self-harm, impaired driving, substance harm, acute distress)
+/// 3. Token-budgeted 3-layer context + active topics + rolling summary + relevance-scored memories + optional structured tools
+/// 4. Automatic/Fast/Deliberate Qwen 3.5 reasoning routing (`AIReasoningRouter`)
+/// 5. Primary Local Open-Weight LLM (llama.cpp + Metal, flagship Qwen 3.5 4B Q4_K_M)
+/// 6. Validated allowlisted structured tool execution (`AIToolExecutor`) with clear external vs. local attribution
+/// 7. Optional secondary providers (Apple Foundation / LiteRT-LM) and honest offline NLP fallback
 public final class AIConversationEngine: Sendable {
     public let providerRegistry: AIProviderRegistry
     public let contextManager: AIContextManager
@@ -37,6 +38,8 @@ public final class AIConversationEngine: Sendable {
         public let suggestedMood: CompanionMood
         public let emergencyResult: EmergencySafetyResult
         public let metrics: AIGenerationMetrics?
+        public let suppliedMemories: [MemoryItem]
+        public let toolResult: AIToolExecutionResult?
     }
 
     public func respond(
@@ -49,6 +52,9 @@ public final class AIConversationEngine: Sendable {
         providerPreference: AIProviderPreference = .llamaCppPrimary,
         isComfortMode: Bool = false,
         summarizeOlderTurns: Bool = true,
+        toolCallingEnabled: Bool = false,
+        allowPublicAPIs: Bool = false,
+        toolExecutor: (@MainActor @Sendable (AIToolCallRequest) async -> AIToolExecutionResult)? = nil,
         onPartialUpdate: (@Sendable (String, ResponseSource) async -> Void)? = nil
     ) async -> EngineReply {
         let sanitized = TextSanitizer.sanitizeUserInput(rawInput)
@@ -59,10 +65,10 @@ public final class AIConversationEngine: Sendable {
                 source: .deterministicLocal,
                 personalityID: personality.id
             )
-            return EngineReply(message: prompt, suggestedMood: .relaxed, emergencyResult: .clear, metrics: nil)
+            return EngineReply(message: prompt, suggestedMood: .relaxed, emergencyResult: .clear, metrics: nil, suppliedMemories: [], toolResult: nil)
         }
 
-        // 1. MINIMAL EMERGENCY SAFETY LAYER (independent of personality; never censors normal chats or jokes)
+        // 1. MINIMAL WELLBEING & EMERGENCY SAFETY LAYER (independent of personality & every provider)
         let emergency = emergencyGuard.evaluate(sanitized)
         if emergency.level != .none, let emergencyText = emergency.responseText {
             let msg = ChatMessage(
@@ -71,11 +77,16 @@ public final class AIConversationEngine: Sendable {
                 source: .emergencySafety,
                 personalityID: personality.id
             )
-            return EngineReply(message: msg, suggestedMood: .supportive, emergencyResult: emergency, metrics: nil)
+            return EngineReply(message: msg, suggestedMood: .supportive, emergencyResult: emergency, metrics: nil, suppliedMemories: [], toolResult: nil)
         }
 
-        // 2. ASSEMBLE FULL CONVERSATIONAL CONTEXT + RELEVANT MEMORIES
+        // 2. ASSEMBLE FULL 3-LAYER CONTEXT + REASONING MODE + OPTIONAL TOOL SCHEMA
         let tunedConfig = AIInferenceConfiguration.forPersonality(personality, base: inferenceConfig)
+        let useDeliberate = AIReasoningRouter.shouldUseDeliberateReasoning(for: sanitized, mode: tunedConfig.reasoningMode)
+        let toolsAppendix = (toolCallingEnabled && toolExecutor != nil)
+            ? AIToolCallParser.toolsPromptAppendix(allowPublicAPIs: allowPublicAPIs)
+            : nil
+
         let assembled = contextManager.assemble(
             userMessage: sanitized,
             history: history,
@@ -85,7 +96,8 @@ public final class AIConversationEngine: Sendable {
             contextLength: tunedConfig.contextLength,
             maxResponseTokens: tunedConfig.maxTokens,
             isComfortMode: isComfortMode,
-            summarizeOlderTurns: summarizeOlderTurns
+            summarizeOlderTurns: summarizeOlderTurns,
+            toolsPromptAppendix: toolsAppendix
         )
 
         let requestContext = AIRequestContext(
@@ -96,7 +108,8 @@ public final class AIConversationEngine: Sendable {
             personality: personality,
             companionName: companionName,
             inferenceConfig: tunedConfig,
-            isComfortMode: isComfortMode
+            isComfortMode: isComfortMode,
+            useDeliberateReasoning: useDeliberate
         )
 
         // 3. TRY NEURAL LLM PROVIDERS FIRST (llama.cpp primary -> optional Apple Foundation / LiteRT)
@@ -104,11 +117,44 @@ public final class AIConversationEngine: Sendable {
         for provider in ordered where provider.responseSource.isGeneratedByLanguageModel && provider.availability.isAvailable {
             do {
                 let result = try await provider.generateReply(context: requestContext) { partial in
-                    await onPartialUpdate?(partial, provider.responseSource)
+                    let cleanPartial = AIToolCallParser.stripToolCallMarkup(from: partial)
+                    if !cleanPartial.isEmpty {
+                        await onPartialUpdate?(cleanPartial, provider.responseSource)
+                    }
                 }
+
+                // 3b. Validate & execute structured tool call if emitted by the model
+                if toolCallingEnabled,
+                   let toolExecutor,
+                   let toolRequest = AIToolCallParser.parseFirstToolCall(from: result.text) {
+                    let executed = await toolExecutor(toolRequest)
+                    let stripped = AIToolCallParser.stripToolCallMarkup(from: result.text)
+                    let sourceTag = executed.isExternalSource ? "[\(executed.sourceAttribution)]" : "[\(executed.sourceAttribution)]"
+                    let finalContent: String
+                    if stripped.isEmpty {
+                        finalContent = "\(executed.output)\n\n\(sourceTag)"
+                    } else {
+                        finalContent = "\(stripped)\n\n\(executed.output)\n\(sourceTag)"
+                    }
+                    let msg = ChatMessage(
+                        role: .assistant,
+                        content: finalContent,
+                        source: result.source,
+                        personalityID: personality.id
+                    )
+                    return EngineReply(
+                        message: msg,
+                        suggestedMood: result.suggestedMood,
+                        emergencyResult: .clear,
+                        metrics: result.metrics,
+                        suppliedMemories: assembled.suppliedMemories,
+                        toolResult: executed
+                    )
+                }
+
                 let msg = ChatMessage(
                     role: .assistant,
-                    content: result.text,
+                    content: AIToolCallParser.stripToolCallMarkup(from: result.text),
                     source: result.source,
                     personalityID: personality.id
                 )
@@ -116,7 +162,9 @@ public final class AIConversationEngine: Sendable {
                     message: msg,
                     suggestedMood: result.suggestedMood,
                     emergencyResult: .clear,
-                    metrics: result.metrics
+                    metrics: result.metrics,
+                    suppliedMemories: assembled.suppliedMemories,
+                    toolResult: nil
                 )
             } catch {
                 if Task.isCancelled {
@@ -126,7 +174,7 @@ public final class AIConversationEngine: Sendable {
             }
         }
 
-        // 4. GRACEFUL OFFLINE FALLBACKS (when no local neural LLM is loaded — e.g. Simulator or uninstalled model)
+        // 4. GRACEFUL OFFLINE FALLBACKS (when no local neural LLM is loaded — e.g. Simulator or before download)
         let lower = sanitized.lowercased()
         let emotionalSignals = ["lonely", "alone", "sad", "rough day", "bad day", "upset", "tired", "insomnia", "grounding", "breathing", "anxious", "overwhelmed"]
         if isComfortMode || emotionalSignals.contains(where: { lower.contains($0) }) {
@@ -137,7 +185,7 @@ public final class AIConversationEngine: Sendable {
                 source: supportive.source,
                 personalityID: personality.id
             )
-            return EngineReply(message: msg, suggestedMood: supportive.suggestedMood, emergencyResult: .clear, metrics: nil)
+            return EngineReply(message: msg, suggestedMood: supportive.suggestedMood, emergencyResult: .clear, metrics: nil, suppliedMemories: assembled.suppliedMemories, toolResult: nil)
         }
 
         if let entertainment = entertainmentEngine.matchEntertainmentIntent(for: sanitized, personality: personality) {
@@ -147,7 +195,7 @@ public final class AIConversationEngine: Sendable {
                 source: entertainment.source,
                 personalityID: personality.id
             )
-            return EngineReply(message: msg, suggestedMood: entertainment.suggestedMood, emergencyResult: .clear, metrics: nil)
+            return EngineReply(message: msg, suggestedMood: entertainment.suggestedMood, emergencyResult: .clear, metrics: nil, suppliedMemories: assembled.suppliedMemories, toolResult: nil)
         }
 
         // On-Device NaturalLanguage NLP fallback
@@ -160,7 +208,7 @@ public final class AIConversationEngine: Sendable {
                 source: nlpResult.source,
                 personalityID: personality.id
             )
-            return EngineReply(message: msg, suggestedMood: nlpResult.suggestedMood, emergencyResult: .clear, metrics: nil)
+            return EngineReply(message: msg, suggestedMood: nlpResult.suggestedMood, emergencyResult: .clear, metrics: nil, suppliedMemories: assembled.suppliedMemories, toolResult: nil)
         }
 
         let fallback = deterministicEngine.craftContextualReply(
@@ -177,7 +225,7 @@ public final class AIConversationEngine: Sendable {
             source: fallback.source,
             personalityID: personality.id
         )
-        return EngineReply(message: msg, suggestedMood: fallback.suggestedMood, emergencyResult: .clear, metrics: nil)
+        return EngineReply(message: msg, suggestedMood: fallback.suggestedMood, emergencyResult: .clear, metrics: nil, suppliedMemories: assembled.suppliedMemories, toolResult: nil)
     }
 
     public func cancelActiveGeneration() async {

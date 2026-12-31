@@ -1,40 +1,27 @@
-# HIGH BUDDY 2.0
+# HIGH BUDDY 3.0
 
-**A private, offline-first, on-device AI companion for iOS (iOS 17+)** powered by local open-weight language models running natively on your iPhone via **`llama.cpp` + Metal** — with zero paid APIs, zero cloud inference, zero API keys, and zero accounts.
+**An exceptionally capable, private, fully local AI companion for iOS (iOS 17+)** powered by **Qwen 3.5 4B Instruct (`Q4_K_M` GGUF)** running natively on-device via **`llama.cpp` + Apple Metal** — with zero cloud inference, zero paid APIs, zero API keys, and zero accounts.
 
-## What's New in 2.0.0
+## What's New in 3.0.0
 
-- **Real On-Device Open-Weight LLMs (`llama.cpp` `b13844` + Metal)**: Replaces Apple Foundation Models as the default primary AI with native Swift + Metal local LLM inference, streaming token output, KV-cache management, cancellation, and automatic memory/thermal protection.
-- **Instant Offline AI Out of the Box**: `HIGH-BUDDY-v2.0.0.ipa` bundles **`Qwen3.5-2B-Q4_K_M.gguf`** (~1.38 GB, Apache 2.0) directly inside `BundledModels/` so offline neural chat and voice work immediately upon launch.
-- **Model Library & Download Manager**: Browse, download, pause, resume, cancel, verify (GGUF magic header + streaming SHA-256), switch, and delete local models — including the flagship **`Qwen3.5-4B-Q4_K_M.gguf`** (3.03 GB), **`Qwen3.5-0.8B`**, **`Gemma 4 E2B IT`**, and **`Llama 3.2 3B Instruct`**.
-- **Conversation Intelligence Overhaul**: Token-budgeted sliding window (`AIContextManager`) with automatic older-turn summarization, `<think>...</think>` trace suppression, robotic prefix cleanup, repetition loop protection, and personality-tuned generation parameters.
-- **3-Layer Memory System (`MemoryCenterView`)**: Short-Term context, ephemeral Session notes, and user-approved Persistent memories in SwiftData with relevance-based retrieval, duplicate prevention, and sensitive-data blocking.
-- **Voice AI Overhaul**: Shares the exact same conversation thread and local LLM as Text Chat with live sentence-chunked streaming speech synthesis (`AVSpeechSynthesizer`) and instant interruption.
-- **Minimal Emergency Safety Architecture**: Dedicated `EmergencySafetyGuard` that handles explicit immediate emergencies (medical, crisis, impaired driving) independently of personality without censoring ordinary chats or harmless jokes.
-- **All v1.0 Features Preserved**: OLED UI, 8-mood animated companion, 8 personalities + Custom editor, 7-section offline Entertainment Center + 8 Mini Games, Comfort Mode, procedural Ambient Soundscapes, Safety Companion hub, optional Private Sessions, keyless Public APIs (Open-Meteo, Wikipedia, Open Library, iTunes), Vision OCR, Face ID lock, JSON Export/Import, 4 WidgetKit Widgets, and 5 App Intents.
-
-## Building Locally (macOS + Xcode 16+)
-
-```bash
-# 1. Fetch the official llama.cpp XCFramework (b13844)
-./Scripts/fetch_llama_xcframework.sh
-
-# 2. Optional: fetch Qwen3.5-2B-Q4_K_M.gguf to bundle inside the app
-./Scripts/fetch_bundled_model.sh
-
-# 3. Generate the Xcode project and open
-xcodegen generate
-open HighBuddy.xcodeproj
-```
+- **Flagship Qwen 3.5 4B Instruct Default**: Primary local conversational model (`ggml-org/Qwen3.5-4B-GGUF`, Q4_K_M, Apache 2.0) with pinned LFS SHA-256 verification and automatic Fast / Deliberate thinking-mode routing (`AIReasoningRouter`).
+- **Configurable Thinking Budgets & Runtime Safeguards**: Choose **Automatic**, **Fast**, or **Deliberate** reasoning with a configurable thinking token budget (`64–768` tokens) that cleanly transitions out of `<think>` without exposing hidden traces, plus generation timeouts, real Mach `phys_footprint` memory tracking, staged load progress, and thermal/RAM adaptation.
+- **Strict 12-Category Benchmarking & Model Comparison**: Rebuilt `AIBenchmarkSuite` covering Categories A–L (Naturalness, Multi-Step, Logic, Instruction, Uncertainty, Context Retention, Long Consistency, Creative, Math, Programming, Relevance, Repetition) routed strictly to the selected provider & model — zero silent fallback — with a side-by-side `ModelComparisonView`.
+- **Sandboxed Structured Tool Calling (`Tools/`)**: Allowlisted JSON `<tool_call>` parser & executor covering local conversation search, approved memory retrieval, settings/session inspection, offline facts/games/stories, local ambient audio control, authorized reminders, and optional keyless public lookups with explicit external-source attribution.
+- **Expanded 8-Personality Engine**: Adds **Creativity**, **Emotional Warmth**, and **Conversational Initiative** sliders alongside Humor, Energy, Formality, Curiosity, Verbosity, Enthusiasm, Intensity, Voice, and Speed, plus long-conversation consistency anchors.
+- **3-Layer Memory Inspection**: Short-Term active topics, Session summaries, and user-approved Persistent SwiftData memories with live inspection of exact memories supplied to the last prompt.
+- **Wellbeing & Emergency Support Layer**: Preserves unrestricted ordinary chat and harmless humor while reliably handling acute distress, medical emergencies, self-harm crises, impaired driving, and substance-harm requests consistently across every AI provider.
 
 ## Documentation
 
-- [Model Compatibility, Substitution & Benchmarks](Documentation/MODEL_COMPATIBILITY_AND_BENCHMARKS.md)
-- [System Architecture](Documentation/ARCHITECTURE.md)
-- [Privacy, Security & Emergency Safety](Documentation/PRIVACY_AND_SAFETY.md)
-- [Feature Implementation Registry](Documentation/FEATURE_REGISTRY.md)
-- [Release Notes (v2.0.0)](Release-Notes.md)
-
-## License
-
-MIT License — see [LICENSE](LICENSE). Bundled and downloadable open-weight models remain subject to their respective upstream open licenses (Apache 2.0 for Qwen 3.5 and Gemma 4; Llama 3.2 Community License for Llama 3.2).
+- [Architecture](Documentation/ARCHITECTURE.md)
+- [AI Providers](Documentation/AI-PROVIDERS.md)
+- [Model Library & Verified SHA-256 Catalog](Documentation/MODEL-LIBRARY.md)
+- [3-Layer Memory System](Documentation/MEMORY-SYSTEM.md)
+- [Voice System](Documentation/VOICE-SYSTEM.md)
+- [Real Benchmarks & Methodology](Documentation/BENCHMARKS.md)
+- [Privacy Guarantees](Documentation/PRIVACY.md)
+- [Safety & Wellbeing Architecture](Documentation/SAFETY.md)
+- [Build Instructions](Documentation/BUILD-INSTRUCTIONS.md)
+- [Release Notes (v3.0.0)](Release-Notes.md)
+- [Test Results](Documentation/TEST-RESULTS.md)

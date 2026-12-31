@@ -1,32 +1,36 @@
-# HIGH BUDDY v2.0.0 — Complete On-Device AI Rebuild
+# HIGH BUDDY v3.0.0 — Release Notes
 
-## Highlights
+## Overview
 
-HIGH BUDDY 2.0 transforms HIGH BUDDY into a genuinely intelligent, private, fully on-device AI companion running open-weight language models directly on iPhone via **official `llama.cpp` (`b13844`) + Metal acceleration** — with zero cloud inference, zero paid APIs, zero API keys, and zero accounts.
+**HIGH BUDDY 3.0** upgrades HIGH BUDDY into a flagship local AI companion powered by **Qwen 3.5 4B Instruct (`Q4_K_M` GGUF)** on **`llama.cpp` (`b13844`) + Apple Metal**, while preserving the OLED visual identity, companion animations, voice companion, offline entertainment center, Comfort Mode, ambient soundscapes, sessions, widgets, and privacy guarantees.
 
-### Bundled Offline LLM Included in `HIGH-BUDDY-v2.0.0.ipa`
-- **`Qwen3.5-2B-Q4_K_M.gguf`** (~1.38 GB, Apache 2.0, `unsloth/Qwen3.5-2B-GGUF` from `Qwen/Qwen3.5-2B`) is embedded directly in `Payload/HighBuddy.app/BundledModels/` so real offline Qwen 3.5 conversations work immediately on first launch.
-- **Why 2B inside the IPA & 4B in Model Library**: GitHub Releases enforces a hard 2 GiB (`2,147,483,648` byte) per-asset limit, which cannot hold `Qwen3.5-4B-Q4_K_M.gguf` (3.03 GB) inside a single `.ipa`. Users on 8 GB+ iPhones can download the flagship **`Qwen3.5-4B-Q4_K_M.gguf`** (`ggml-org/Qwen3.5-4B-GGUF`), **`Gemma 4 E2B IT`**, **`Llama 3.2 3B Instruct`**, or **`Qwen3.5-0.8B`** in one tap from the in-app **Model Library** with pause/resume and GGUF + SHA-256 verification.
+## Major Improvements in v3.0.0
 
-### Major Upgrades in v2.0.0
-1. **Modular Local AI Engine (`AIEngine/` & `AIProviders/`)**:
-   - Primary default `LlamaCppProvider` + `LlamaCppRuntime` (Metal GPU acceleration, KV-cache management, streaming tokens, cancellation, background & memory-pressure auto-unload).
-   - Optional secondary `AppleFoundationProvider` (iOS 26+ Apple Intelligence) and extensible `LiteRTProvider` slot, plus offline `NaturalLanguageOnDeviceProvider` fallback.
-2. **Model Library, Download Manager, Config & Internal Benchmark Suite**:
-   - Browse compatibility, RAM estimates, licenses, provenance, download progress, integrity digests, and configurable generation parameters (`temperature`, `top-p`, `top-k`, `repetition penalty`, `context length`, `max tokens`).
-3. **Conversation Intelligence & 3-Layer Memory**:
-   - Sliding-window `AIContextManager` with older-turn rolling summarization, `AIResponseProcessor` (`<think>` trace suppression, robotic prefix cleanup, repetition collapse), and user-approved SwiftData `MemoryManager` with relevance-based retrieval and sensitive-data blocking.
-4. **Voice Companion Overhaul**:
-   - Streams sentence-level spoken chunks directly from the local LLM over the same shared conversation thread, with instant interruption and cancellation.
-5. **Minimal Emergency Safety Architecture (`EmergencySafetyGuard`)**:
-   - Independent emergency-only protection for explicit medical emergencies, self-harm crises, and impaired driving — never censoring ordinary chats or harmless jokes.
-6. **All v1.0 Features Preserved**:
-   - OLED interface, 8-mood animated companion, 8 distinct personalities + custom sliders (including Enthusiasm & Personality Intensity), offline Entertainment Center + 8 Mini Games, Comfort Mode, Ambient Soundscapes, Safety Companion hub, Private Sessions, keyless Public APIs, Vision OCR, Face ID lock, JSON Export/Import, 4 WidgetKit Widgets, and 5 App Intents.
+1. **Flagship Qwen 3.5 4B Instruct Default & Verified SHA-256 Catalog**:
+   - Sets **`Qwen3.5-4B-Q4_K_M.gguf`** (`ggml-org/Qwen3.5-4B-GGUF`, Apache 2.0, 3.03 GB) as the primary default model.
+   - Pins exact Hugging Face LFS **SHA-256** checksums and byte sizes for all 5 catalog models (`Qwen 3.5 4B`, `Qwen 3.5 2B`, `Qwen 3.5 0.8B`, `Gemma 4 E2B IT`, `Llama 3.2 3B Instruct`).
+   - Keeps multi-GB GGUF weights separate from `HIGH-BUDDY-V3.0.0.ipa` (user-consented, resumable HTTPS downloads inside Model Library with automatic SHA-256 verification).
+2. **Qwen 3.5 Thinking Modes, Budgets & Runtime Safeguards**:
+   - Adds **Automatic**, **Fast**, and **Deliberate** reasoning modes (`AIReasoningRouter`) with a configurable thinking token budget (`64–768` tokens) that cleanly transitions to the final answer without exposing raw `<think>` traces.
+   - Adds generation timeout enforcement (`15–180s`), staged model loading progress, and real Mach `task_vm_info.phys_footprint` peak memory telemetry.
+3. **Strict 12-Category Benchmarking & Model Comparison**:
+   - Rebuilt `AIBenchmarkSuite` across Categories A–L (Naturalness, Multi-Step, Logic, Instruction, Uncertainty, Context Retention, Long Consistency, Creative, Math, Programming, Relevance, Repetition) with 1–3 repeatable runs per prompt.
+   - Strictly routes every evaluation to the explicitly selected provider & model — zero silent fallback routing, zero fabricated metrics — with persistent side-by-side **Model Comparison** (`ModelComparisonView`).
+4. **Sandboxed Structured Tool Calling (`Tools/`)**:
+   - Strict 10-tool allowlist (`search_conversations`, `retrieve_memories`, `get_app_settings`, `session_status`, `play_mini_game`, `random_fact`, `story_starter`, `ambient_audio_control`, `schedule_reminder`, `public_lookup`) with JSON schema validation, privacy/permission gating, and clear external vs. local source attribution.
+5. **Expanded Personalities (11 Traits) & 3-Layer Memory Inspection**:
+   - Adds **Creativity**, **Emotional Warmth**, and **Conversational Initiative** sliders plus long-conversation personality consistency anchors.
+   - Adds **Active Context Inspection** in Memory Center displaying active topics, rolling session summary, and exact memories supplied to the last prompt.
+6. **Minimal Wellbeing & Emergency Support Across Every Provider**:
+   - Preserves unrestricted ordinary chat and harmless jokes while reliably supporting acute distress, medical emergencies, self-harm crises, impaired driving, and substance-harm requests identically across every AI provider.
 
 ## Release Artifacts
 
-- `HIGH-BUDDY-v2.0.0.ipa` — **Unsigned** iOS Release IPA (`com.highbuddy.app`, iOS 17.0+, includes embedded `llama.framework` and bundled `Qwen3.5-2B-Q4_K_M.gguf`)
-- `SHA256SUMS.txt` — SHA-256 checksums for `HIGH-BUDDY-v2.0.0.ipa` and the bundled `Qwen3.5-2B-Q4_K_M.gguf`
+- `HIGH-BUDDY-V3.0.0.ipa` — **Unsigned** iOS Release IPA (`com.highbuddy.app`, version `3.0.0`, iOS 17.0+, includes embedded `ios-arm64` Metal `llama.framework` and `HighBuddyWidgets.appex`; large GGUF models download in-app with SHA-256 verification)
+- `SHA256SUMS.txt` — SHA-256 checksum for `HIGH-BUDDY-V3.0.0.ipa`
+- `Build-Info.txt` — Exact build metadata, Xcode version, commit SHA, and bundle identifiers
 - `Release-Notes.md` — These release notes
+- `BENCHMARKS.md` — Real CI benchmark measurements and methodology
+- `TEST-RESULTS.md` — Automated unit, integration, UI, and static security audit results
 
-> **Important Signing Note**: `HIGH-BUDDY-v2.0.0.ipa` is built **unsigned** (`CODE_SIGNING_ALLOWED=NO`) in GitHub Actions without an Apple Developer signing certificate. It is **not** directly installable on stock iOS until re-signed with your own Apple Developer certificate or personal team provisioning profile (e.g., via Xcode, AltStore, SideStore, or Sideloadly).
+> **Signing Notice**: `HIGH-BUDDY-V3.0.0.ipa` is built **unsigned** (`CODE_SIGNING_ALLOWED=NO`). Re-sign it with your Apple Developer certificate or personal team profile (Xcode / AltStore / SideStore / Sideloadly) before installing onto a physical iPhone.

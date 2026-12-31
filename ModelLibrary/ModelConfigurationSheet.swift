@@ -61,7 +61,7 @@ public struct ModelConfigurationSheet: View {
                         Slider(value: $store.settings.inferenceConfig.repetitionPenalty, in: 1.00...1.35, step: 0.02)
                     }
 
-                    Stepper("Max Output Tokens: \(store.settings.inferenceConfig.maxTokens)", value: $store.settings.inferenceConfig.maxTokens, in: 128...1024, step: 64)
+                    Stepper("Max Output Tokens: \(store.settings.inferenceConfig.maxTokens)", value: $store.settings.inferenceConfig.maxTokens, in: 128...1536, step: 64)
 
                     Picker("Context Window", selection: $store.settings.inferenceConfig.contextLength) {
                         Text("2,048 tokens (Low RAM)").tag(2048)
@@ -70,11 +70,38 @@ public struct ModelConfigurationSheet: View {
                     }
                 }
 
+                Section {
+                    Picker("Reasoning Mode", selection: $store.settings.inferenceConfig.reasoningMode) {
+                        ForEach(AIReasoningMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    Text(store.settings.inferenceConfig.reasoningMode.subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
+                    Stepper("Thinking Budget: \(store.settings.inferenceConfig.thinkingTokenBudget) tok", value: $store.settings.inferenceConfig.thinkingTokenBudget, in: 64...768, step: 64)
+
+                    Stepper("Generation Timeout: \(Int(store.settings.inferenceConfig.timeoutSeconds))s", value: $store.settings.inferenceConfig.timeoutSeconds, in: 15...180, step: 15)
+
+                    Toggle("Structured Local Tool Calling", isOn: $store.settings.toolCallingEnabled)
+                } header: {
+                    Text("Qwen 3.5 Reasoning & Tools")
+                } footer: {
+                    Text("Deliberate mode lets Qwen 3.5 reason internally within your token budget without exposing raw thinking traces. Structured tools run only strictly allowlisted local actions.")
+                }
+
                 Section("Hardware & Lifecycle") {
                     Toggle("Metal GPU Acceleration", isOn: $store.settings.inferenceConfig.preferMetalAcceleration)
                     Toggle("Unload Model in Background", isOn: $store.settings.autoUnloadOnBackground)
                     Toggle("Streaming Voice Speech", isOn: $store.settings.streamingVoiceSpeechEnabled)
 
+                    HStack {
+                        Text("Current Process RAM")
+                        Spacer()
+                        Text("\(DevicePerformanceMonitor.currentProcessMemoryMB()) MB")
+                            .foregroundStyle(.secondary)
+                    }
                     HStack {
                         Text("Recommended Max Context")
                         Spacer()
@@ -93,6 +120,7 @@ public struct ModelConfigurationSheet: View {
                     Button("Reset Generation Parameters to Defaults") {
                         store.settings.inferenceConfig = .default
                         store.settings.providerPreference = .llamaCppPrimary
+                        store.settings.toolCallingEnabled = true
                     }
                 }
             }

@@ -28,7 +28,6 @@ public final class LlamaCppProvider: AIProvider, @unchecked Sendable {
         guard LlamaCppRuntime.isNativeRuntimeCompiled else {
             return .unavailable(reason: "Native Metal llama.cpp XCFramework runs on physical arm64 iOS devices (Simulator uses fallback).")
         }
-        // Check synchronously via main-actor isolated cached state where safe; async load verifies exact URL
         return .available
     }
 
@@ -44,7 +43,15 @@ public final class LlamaCppProvider: AIProvider, @unchecked Sendable {
             await notifyLoadState(.unloaded)
             throw LlamaCppRuntimeError.modelFileNotFound("No installed GGUF model selected.")
         }
+        try await loadSpecificModel(descriptor: descriptor, fileURL: fileURL, config: config, capabilities: caps)
+    }
 
+    public func loadSpecificModel(
+        descriptor: AIModelDescriptor,
+        fileURL: URL,
+        config: AIInferenceConfiguration,
+        capabilities: DeviceCapabilities
+    ) async throws {
         let compatibility = await MainActor.run {
             performanceMonitor.canComfortablyLoad(estimatedMemoryBytes: descriptor.estimatedMemoryBytes)
         }
@@ -53,14 +60,16 @@ public final class LlamaCppProvider: AIProvider, @unchecked Sendable {
             throw LlamaCppRuntimeError.failedToLoadModel("\(descriptor.name): \(compatibility.advisory)")
         }
 
-        await notifyLoadState(.loading(modelName: descriptor.name))
+        await notifyLoadState(.loading(modelName: descriptor.name, progress: 0.05))
         do {
             let loaded = try await runtime.loadModel(
                 descriptor: descriptor,
                 fileURL: fileURL,
                 config: config,
-                capabilities: caps
-            )
+                capabilities: capabilities
+            ) { [weak self] progress in
+                await self?.notifyLoadState(.loading(modelName: descriptor.name, progress: progress))
+            }
             await notifyLoadState(.loaded(modelName: descriptor.name, memoryMB: loaded.memoryMB, usesMetal: loaded.usesMetal))
         } catch {
             await notifyLoadState(.failed(error.localizedDescription))
@@ -87,28 +96,44 @@ public final class LlamaCppProvider: AIProvider, @unchecked Sendable {
             throw LlamaCppRuntimeError.modelFileNotFound("Download or select a model in Model Library.")
         }
 
-        let adaptedConfig = context.inferenceConfig.adapted(for: caps)
+        return try await generateWithModel(
+            descriptor: descriptor,
+            fileURL: fileURL,
+            capabilities: caps,
+            context: context,
+            onPartialToken: onPartialToken
+        )
+    }
+
+    /// Strict generation path targeting an explicit model descriptor & fileURL (used by Benchmarking and Model Comparison).
+    /// Never silently switches models or falls back to another provider.
+    public func generateWithModel(
+        descriptor: AIModelDescriptor,
+        fileURL: URL,
+        capabilities: DeviceCapabilities,
+        context: AIRequestContext,
+        onPartialToken: (@Sendable (String) async -> Void)? = nil
+    ) async throws -> AIGenerationResult {
+        guard LlamaCppRuntime.isNativeRuntimeCompiled else {
+            throw LlamaCppRuntimeError.frameworkUnavailableOnTarget
+        }
+
+        let adaptedConfig = context.inferenceConfig.adapted(for: capabilities)
         let alreadyLoaded = await runtime.isModelLoaded(modelID: descriptor.id)
         if !alreadyLoaded {
-            await notifyLoadState(.loading(modelName: descriptor.name))
-            do {
-                let loaded = try await runtime.loadModel(
-                    descriptor: descriptor,
-                    fileURL: fileURL,
-                    config: adaptedConfig,
-                    capabilities: caps
-                )
-                await notifyLoadState(.loaded(modelName: descriptor.name, memoryMB: loaded.memoryMB, usesMetal: loaded.usesMetal))
-            } catch {
-                await notifyLoadState(.failed(error.localizedDescription))
-                throw error
-            }
+            try await loadSpecificModel(
+                descriptor: descriptor,
+                fileURL: fileURL,
+                config: adaptedConfig,
+                capabilities: capabilities
+            )
         }
 
         let output = try await runtime.generate(
             descriptor: descriptor,
             messages: context.formattedMessages,
-            config: adaptedConfig
+            config: adaptedConfig,
+            useDeliberateReasoning: context.useDeliberateReasoning
         ) { visible, _ in
             await onPartialToken?(visible)
         }

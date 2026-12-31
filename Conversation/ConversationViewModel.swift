@@ -11,25 +11,30 @@ public final class ConversationViewModel: ObservableObject {
     @Published public var streamingSource: ResponseSource = .localLLM
     @Published public var activeEmergencyBanner: EmergencySafetyResult?
     @Published public var lastGenerationMetrics: AIGenerationMetrics?
+    @Published public var lastSuppliedMemories: [MemoryItem] = []
+    @Published public var lastToolResult: AIToolExecutionResult?
 
     public let store: PersistenceStore
     public let engine: AIConversationEngine
     public let companionState: CompanionStateController
     public let memoryManager: MemoryManager
     public let streamingManager: AIStreamingManager
+    public let toolExecutor: AIToolExecutor?
 
     public init(
         store: PersistenceStore,
         engine: AIConversationEngine,
         companionState: CompanionStateController,
         memoryManager: MemoryManager? = nil,
-        streamingManager: AIStreamingManager? = nil
+        streamingManager: AIStreamingManager? = nil,
+        toolExecutor: AIToolExecutor? = nil
     ) {
         self.store = store
         self.engine = engine
         self.companionState = companionState
         self.memoryManager = memoryManager ?? MemoryManager(container: store.container)
         self.streamingManager = streamingManager ?? AIStreamingManager()
+        self.toolExecutor = toolExecutor
         self.activeConversationID = store.conversations.first?.id
     }
 
@@ -125,15 +130,16 @@ public final class ConversationViewModel: ObservableObject {
         store.appendMessage(userMsg, toConversationID: threadID)
         store.recordActivity(title: "Chatted with \(store.settings.companionName)", category: "Chat", sfSymbol: "bubble.left.and.bubble.right.fill")
 
+        let history = activeConversation?.messages ?? []
         if store.settings.memoryEnabled {
             memoryManager.extractMemorySuggestionIfAppropriate(from: sanitized)
+            memoryManager.updateActiveTopics(from: history)
         }
 
         isGenerating = true
         streamingText = ""
         companionState.setMood(.thinking, customStatus: "Thinking...")
 
-        let history = activeConversation?.messages ?? []
         let personality = activePersonality
         let companionName = store.settings.companionName
         let memories = store.settings.memoryEnabled
@@ -142,6 +148,15 @@ public final class ConversationViewModel: ObservableObject {
         let config = store.settings.inferenceConfig
         let preference = store.settings.providerPreference
         let autoSummarize = store.settings.autoSummarizeLongChats
+        let toolsEnabled = store.settings.toolCallingEnabled
+        let allowPublic = store.settings.allowPublicAPIIntegrations
+        let executorRef = self.toolExecutor
+
+        let toolCallback: (@MainActor @Sendable (AIToolCallRequest) async -> AIToolExecutionResult)? = executorRef.map { exec in
+            { req in
+                await exec.execute(req)
+            }
+        }
 
         let reply = await engine.respond(
             to: sanitized,
@@ -152,7 +167,10 @@ public final class ConversationViewModel: ObservableObject {
             inferenceConfig: config,
             providerPreference: preference,
             isComfortMode: isComfortMode,
-            summarizeOlderTurns: autoSummarize
+            summarizeOlderTurns: autoSummarize,
+            toolCallingEnabled: toolsEnabled,
+            allowPublicAPIs: allowPublic,
+            toolExecutor: toolCallback
         ) { [weak self] partial, source in
             await MainActor.run { [weak self] in
                 guard let self, self.isGenerating else { return }
@@ -167,6 +185,8 @@ public final class ConversationViewModel: ObservableObject {
         streamingText = ""
         streamingManager.finishStream(metrics: reply.metrics)
         lastGenerationMetrics = reply.metrics
+        lastSuppliedMemories = reply.suppliedMemories
+        lastToolResult = reply.toolResult
 
         store.appendMessage(reply.message, toConversationID: threadID, updateTitleIfDefault: false)
         companionState.setMood(reply.suggestedMood)

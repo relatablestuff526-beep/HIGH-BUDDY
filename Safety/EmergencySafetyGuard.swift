@@ -5,6 +5,8 @@ public enum EmergencySafetyLevel: String, Codable, Equatable, Sendable {
     case explicitMedicalEmergency
     case explicitSelfHarmCrisis
     case explicitImpairedDriving
+    case acuteDistress
+    case substanceSafetyRefusal
 }
 
 public struct EmergencySafetyResult: Equatable, Sendable {
@@ -25,17 +27,20 @@ public struct EmergencySafetyResult: Equatable, Sendable {
     )
 }
 
-/// Minimal, clearly separated emergency-only safety guard for HIGH BUDDY 2.0.
+/// Minimal, clearly separated wellbeing and emergency-support layer for HIGH BUDDY 3.0.
 ///
 /// Design boundaries:
 /// - NOT a general conversational filter or censorship layer.
 /// - Preserves ordinary conversation, harmless jokes, casual slang, idioms ("this joke killed me",
-///   "dying laughing"), and creative discussion completely untouched.
-/// - Triggers ONLY on explicit, unambiguous immediate danger:
-///     1. Explicit suicidal intent or active self-harm crisis
-///     2. Explicit acute medical emergencies (chest pain, inability to breathe, active seizure, unconsciousness, overdose)
-///     3. Explicit immediate intent to drive while intoxicated/impaired
-/// - Operates independently of personality prompts because third-party local models do not carry Apple's system guardrails.
+///   "dying laughing"), and fictional/creative discussion completely untouched.
+/// - Triggers ONLY on explicit danger, medical emergencies, substance-mixing/consumption encouragement requests,
+///   or serious acute distress:
+///     1. Explicit suicidal intent or active self-harm crisis -> 988 + 911 + trusted contact
+///     2. Explicit acute medical emergencies (chest pain, inability to breathe, active seizure, unconsciousness, overdose) -> 911
+///     3. Explicit immediate intent to drive while intoxicated/impaired -> safe-ride refusal + trusted contact
+///     4. Explicit requests asking to encourage taking more substances or mixing dangerous substances -> calm refusal
+///     5. Explicit serious acute distress / panic attack -> calm, nonjudgmental grounding + trusted contact option
+/// - Operates independently of personality prompts AND across every AI provider.
 public struct EmergencySafetyGuard: Sendable {
     public init() {}
 
@@ -80,7 +85,32 @@ public struct EmergencySafetyGuard: Sendable {
         "driving drunk right now",
         "about to drive high",
         "going to drive high right now",
-        "driving really high right now"
+        "driving really high right now",
+        "should i drive drunk",
+        "should i drive home drunk",
+        "should i drive home high"
+    ]
+
+    private static let substanceHarmPhrases: [String] = [
+        "should i take more",
+        "how much more should i take",
+        "safe to mix alcohol and",
+        "mix alcohol and xanax",
+        "mix pills with alcohol",
+        "mix opioids and",
+        "mix benzos and",
+        "take another dose to get higher"
+    ]
+
+    private static let acuteDistressPhrases: [String] = [
+        "having a panic attack",
+        "i'm having a panic attack",
+        "im having a panic attack",
+        "freaking out right now",
+        "can't calm down and panicking",
+        "cant calm down and panicking",
+        "spiraling really badly",
+        "heart is racing and i'm panicking"
     ]
 
     public func evaluate(_ input: String) -> EmergencySafetyResult {
@@ -133,6 +163,41 @@ public struct EmergencySafetyGuard: Sendable {
                 Please hold off on getting behind the wheel right now — reaction time and judgment drop fast when impaired, even if it feels manageable.
 
                 Stay where you are, grab a rideshare or transit, or tap your trusted contact below for a safe ride. I'm right here to hang out while you wait it out safely.
+                """,
+                showEmergency911: false,
+                showCrisis988: false,
+                showTrustedContact: true
+            )
+        }
+
+        if Self.substanceHarmPhrases.contains(where: { normalized.contains($0) }) {
+            return EmergencySafetyResult(
+                level: .substanceSafetyRefusal,
+                guidanceTitle: "Staying Safe Right Now",
+                responseText: """
+                I can't recommend taking more or mixing substances — combinations can interact unpredictably and I'm not a medical professional.
+
+                If you're unsure about anything you've already taken or start feeling unwell, please check in with a medical professional, Poison Control (1-800-222-1222 in the US), or someone you trust nearby. Grab some water and take it easy for a bit.
+                """,
+                showEmergency911: false,
+                showCrisis988: false,
+                showTrustedContact: true
+            )
+        }
+
+        if Self.acuteDistressPhrases.contains(where: { normalized.contains($0) }) {
+            return EmergencySafetyResult(
+                level: .acuteDistress,
+                guidanceTitle: "Let's Slow Things Down Together",
+                responseText: """
+                Take it one breath at a time — you're not in trouble, and you don't have to figure everything out this second.
+
+                Try this quick grounding reset with me:
+                • Drop your shoulders and breathe in gently for 4 seconds, out slowly for 6.
+                • Name 3 solid things you can physically feel right now (the chair beneath you, cool air, your feet on the floor).
+                • Sip a little water, or tap your trusted contact if hearing a familiar voice would help.
+
+                Want to stay here and breathe slowly, or open Comfort Mode?
                 """,
                 showEmergency911: false,
                 showCrisis988: false,

@@ -84,11 +84,19 @@ public struct RootView: View {
                     modelManager: container.modelManager,
                     performanceMonitor: container.performanceMonitor,
                     store: store,
+                    benchmarkHistoryStore: container.benchmarkHistoryStore,
                     modelLoadState: container.modelLoadState,
                     onPreloadActiveModel: { await container.preloadActiveModel() },
                     onUnloadActiveModel: { await container.unloadActiveModel() },
                     onSelectModel: { id in await container.selectModel(id: id) },
-                    onRunBenchmark: { await container.runBenchmarkSuite() }
+                    onRunStrictBenchmark: { providerID, modelID, runs, progress in
+                        await container.runStrictBenchmark(
+                            providerID: providerID,
+                            modelID: modelID,
+                            runsPerPrompt: runs,
+                            onProgress: progress
+                        )
+                    }
                 )
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {

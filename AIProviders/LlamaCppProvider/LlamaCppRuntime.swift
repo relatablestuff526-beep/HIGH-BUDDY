@@ -10,6 +10,7 @@ public enum LlamaCppRuntimeError: LocalizedError, Sendable {
     case failedToCreateContext
     case tokenizationFailed
     case decodeFailed(Int32)
+    case generationTimedOut(Double)
     case cancelled
 
     public var errorDescription: String? {
@@ -26,6 +27,8 @@ public enum LlamaCppRuntimeError: LocalizedError, Sendable {
             return "Failed to tokenize conversation prompt."
         case .decodeFailed(let code):
             return "llama.cpp decode failed with status \(code)."
+        case .generationTimedOut(let seconds):
+            return "Local generation timed out after \(Int(seconds)) seconds."
         case .cancelled:
             return "Generation cancelled."
         }
@@ -33,7 +36,8 @@ public enum LlamaCppRuntimeError: LocalizedError, Sendable {
 }
 
 /// Thread-safe actor managing the native llama.cpp C-API lifecycle, Metal GPU offloading,
-/// KV cache management, streaming token decoding, cancellation, and clean unloading.
+/// KV cache management, Qwen 3.5 fast/deliberate thinking budgets, streaming token decoding,
+/// timeout enforcement, real memory measurement, cancellation, and clean unloading.
 public actor LlamaCppRuntime {
     private let responseProcessor = AIResponseProcessor()
     private var cancelRequested = false
@@ -76,8 +80,9 @@ public actor LlamaCppRuntime {
         descriptor: AIModelDescriptor,
         fileURL: URL,
         config: AIInferenceConfiguration,
-        capabilities: DeviceCapabilities
-    ) throws -> (memoryMB: Int, usesMetal: Bool) {
+        capabilities: DeviceCapabilities,
+        onProgress: (@Sendable (Double) async -> Void)? = nil
+    ) async throws -> (memoryMB: Int, usesMetal: Bool) {
         #if canImport(llama)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             throw LlamaCppRuntimeError.modelFileNotFound(fileURL.path)
@@ -89,10 +94,12 @@ public actor LlamaCppRuntime {
            loadedContextLength == adapted.contextLength,
            model != nil,
            context != nil {
-            let memMB = Int(llama_model_size(model) / (1024 * 1024))
+            let memMB = max(DevicePerformanceMonitor.currentProcessMemoryMB(), Int(llama_model_size(model) / (1024 * 1024)))
+            await onProgress?(1.0)
             return (memMB, loadedUsesMetal)
         }
 
+        await onProgress?(0.10)
         unloadModel()
 
         if !backendInitialized {
@@ -100,6 +107,7 @@ public actor LlamaCppRuntime {
             backendInitialized = true
         }
 
+        await onProgress?(0.25)
         var modelParams = llama_model_default_params()
         let useMetal = adapted.preferMetalAcceleration && capabilities.supportsMetal
         modelParams.n_gpu_layers = useMetal ? 99 : 0
@@ -108,6 +116,7 @@ public actor LlamaCppRuntime {
             throw LlamaCppRuntimeError.failedToLoadModel(descriptor.name)
         }
 
+        await onProgress?(0.75)
         var ctxParams = llama_context_default_params()
         ctxParams.n_ctx = UInt32(min(adapted.contextLength, descriptor.maxContextLength))
         ctxParams.n_batch = 512
@@ -137,7 +146,8 @@ public actor LlamaCppRuntime {
         self.loadedContextLength = adapted.contextLength
         self.loadedUsesMetal = useMetal
 
-        let memMB = max(1, Int(llama_model_size(loadedModel) / (1024 * 1024)))
+        await onProgress?(1.0)
+        let memMB = max(DevicePerformanceMonitor.currentProcessMemoryMB(), Int(llama_model_size(loadedModel) / (1024 * 1024)))
         return (memMB, useMetal)
         #else
         throw LlamaCppRuntimeError.frameworkUnavailableOnTarget
@@ -176,10 +186,12 @@ public actor LlamaCppRuntime {
     }
 
     /// Formats messages into the model's exact chat template (ChatML / Gemma / Llama 3).
+    /// Supports both Qwen 3.5 fast mode (`<think>\n</think>\n`) and deliberate reasoning mode (`<think>\n`).
     public nonisolated static func formatPrompt(
         messages: [(role: String, content: String)],
         template: ModelChatTemplateStyle,
-        suppressThinking: Bool
+        suppressThinking: Bool,
+        enableDeliberateThinking: Bool = false
     ) -> String {
         switch template {
         case .chatML:
@@ -188,8 +200,11 @@ public actor LlamaCppRuntime {
                 out += "<|im_start|>\(msg.role)\n\(msg.content)<|im_end|>\n"
             }
             out += "<|im_start|>assistant\n"
-            if suppressThinking {
-                // Qwen3.5 clean direct-answer prefix avoids wasting hundreds of hidden CoT tokens on casual chat
+            if enableDeliberateThinking {
+                // Qwen 3.5 deliberate reasoning mode: lets model think cleanly inside budget before answering
+                out += "<think>\n"
+            } else if suppressThinking {
+                // Qwen 3.5 fast mode: direct crisp response without hidden CoT latency
                 out += "<think>\n</think>\n"
             }
             return out
@@ -224,6 +239,7 @@ public actor LlamaCppRuntime {
         descriptor: AIModelDescriptor,
         messages: [(role: String, content: String)],
         config: AIInferenceConfiguration,
+        useDeliberateReasoning: Bool = false,
         onPartial: (@Sendable (String, Bool) async -> Void)?
     ) async throws -> (text: String, metrics: AIGenerationMetrics) {
         #if canImport(llama)
@@ -234,20 +250,24 @@ public actor LlamaCppRuntime {
         cancelRequested = false
         llama_memory_clear(llama_get_memory(context), true)
 
+        let deliberateActive = useDeliberateReasoning && descriptor.supportsDeliberateThinking
         let prompt = Self.formatPrompt(
             messages: messages,
             template: descriptor.chatTemplate,
-            suppressThinking: descriptor.supportsThinkingSuppress
+            suppressThinking: descriptor.supportsThinkingSuppress && !deliberateActive,
+            enableDeliberateThinking: deliberateActive
         )
 
         let promptTokens = try tokenize(prompt, vocab: vocab)
         let nCtx = Int(llama_n_ctx(context))
-        let maxPromptLen = max(128, nCtx - config.maxTokens - 16)
+        let totalTokenBudget = config.maxTokens + (deliberateActive ? config.thinkingTokenBudget : 0)
+        let maxPromptLen = max(128, nCtx - min(totalTokenBudget, nCtx / 2) - 16)
         let safePromptTokens = promptTokens.count > maxPromptLen
             ? Array(promptTokens.suffix(maxPromptLen))
             : promptTokens
 
         let totalStart = Date()
+        var peakMemoryMB = DevicePerformanceMonitor.currentProcessMemoryMB()
 
         // Evaluate prompt in batches of up to 512 tokens
         let chunkSize = 512
@@ -255,6 +275,9 @@ public actor LlamaCppRuntime {
         while offset < safePromptTokens.count {
             if cancelRequested || Task.isCancelled {
                 throw LlamaCppRuntimeError.cancelled
+            }
+            if Date().timeIntervalSince(totalStart) > config.timeoutSeconds {
+                throw LlamaCppRuntimeError.generationTimedOut(config.timeoutSeconds)
             }
             let end = min(offset + chunkSize, safePromptTokens.count)
             llama_batch_ext_clear(batch)
@@ -272,6 +295,7 @@ public actor LlamaCppRuntime {
         }
 
         let ttftMs = Date().timeIntervalSince(totalStart) * 1000.0
+        peakMemoryMB = max(peakMemoryMB, DevicePerformanceMonitor.currentProcessMemoryMB())
 
         // Configure sampler chain: penalties -> top_k -> top_p -> temp -> dist
         let chainParams = llama_sampler_chain_default_params()
@@ -287,16 +311,46 @@ public actor LlamaCppRuntime {
         llama_sampler_chain_add(sampler, llama_sampler_init_temp(config.temperature))
         llama_sampler_chain_add(sampler, llama_sampler_init_dist(UInt32.random(in: 1...UInt32.max)))
 
-        var accumulatedRaw = ""
+        // If deliberate mode opened `<think>\n` in the prompt, mirror it in accumulatedRaw so AIResponseProcessor strips the hidden trace cleanly
+        var accumulatedRaw = deliberateActive ? "<think>\n" : ""
         var pendingUTF8: [CChar] = []
         var generatedTokens = 0
+        var reasoningTokensUsed = 0
+        var insideThinking = deliberateActive
+        var injectedThinkClose = false
         var nCur = llama_pos(safePromptTokens.count)
         let decodeStart = Date()
         var lastStreamEmit = Date.distantPast
 
-        for _ in 0..<config.maxTokens {
+        for _ in 0..<totalTokenBudget {
             if cancelRequested || Task.isCancelled {
                 break
+            }
+            if Date().timeIntervalSince(totalStart) > config.timeoutSeconds {
+                if generatedTokens == 0 {
+                    throw LlamaCppRuntimeError.generationTimedOut(config.timeoutSeconds)
+                }
+                break
+            }
+
+            // Enforce thinking budget so deliberate reasoning never consumes the entire response window
+            if insideThinking && !injectedThinkClose && reasoningTokensUsed >= config.thinkingTokenBudget {
+                injectedThinkClose = true
+                insideThinking = false
+                let closeStr = "\n</think>\n"
+                accumulatedRaw += closeStr
+                if let closeTokens = try? tokenize(closeStr, vocab: vocab, addSpecial: false), !closeTokens.isEmpty {
+                    llama_batch_ext_clear(batch)
+                    for (idxOffset, tok) in closeTokens.enumerated() {
+                        let bIdx = llama_batch_ext_add_token(batch, 0, tok)
+                        var pos = nCur
+                        llama_batch_ext_set_pos(batch, bIdx, &pos)
+                        llama_batch_ext_set_output_logits(batch, bIdx, idxOffset == closeTokens.count - 1)
+                        nCur += 1
+                    }
+                    _ = llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch)
+                }
+                continue
             }
 
             let nextToken = llama_sampler_sample(sampler, context, -1)
@@ -309,9 +363,19 @@ public actor LlamaCppRuntime {
             if let validPiece = String(validatingUTF8: pendingUTF8 + [0]) {
                 accumulatedRaw += validPiece
                 pendingUTF8.removeAll()
+                if insideThinking && accumulatedRaw.contains("</think>") {
+                    insideThinking = false
+                }
             }
 
             generatedTokens += 1
+            if insideThinking {
+                reasoningTokensUsed += 1
+            }
+
+            if generatedTokens % 32 == 0 {
+                peakMemoryMB = max(peakMemoryMB, DevicePerformanceMonitor.currentProcessMemoryMB())
+            }
 
             let processed = responseProcessor.processStreamingChunk(accumulatedRaw, stopSequences: config.stopSequences)
             if processed.hitStopSequence {
@@ -348,6 +412,7 @@ public actor LlamaCppRuntime {
         let totalSeconds = max(0.001, Date().timeIntervalSince(totalStart))
         let decodeSeconds = max(0.001, Date().timeIntervalSince(decodeStart))
         let tps = Double(generatedTokens) / decodeSeconds
+        peakMemoryMB = max(peakMemoryMB, DevicePerformanceMonitor.currentProcessMemoryMB())
         let finalText = responseProcessor.finalizeResponse(accumulatedRaw, stopSequences: config.stopSequences)
 
         let metrics = AIGenerationMetrics(
@@ -358,7 +423,10 @@ public actor LlamaCppRuntime {
             timeToFirstTokenMs: ttftMs,
             totalDurationSeconds: totalSeconds,
             tokensPerSecond: tps,
-            usedMetal: loadedUsesMetal
+            usedMetal: loadedUsesMetal,
+            peakMemoryMB: peakMemoryMB,
+            usedDeliberateReasoning: deliberateActive,
+            reasoningTokensUsed: reasoningTokensUsed
         )
         return (finalText, metrics)
         #else
@@ -367,11 +435,11 @@ public actor LlamaCppRuntime {
     }
 
     #if canImport(llama)
-    private func tokenize(_ text: String, vocab: OpaquePointer) throws -> [llama_token] {
+    private func tokenize(_ text: String, vocab: OpaquePointer, addSpecial: Bool = true) throws -> [llama_token] {
         let utf8Count = text.utf8.count
         let capacity = utf8Count + 16
         var buffer = [llama_token](repeating: 0, count: capacity)
-        let count = llama_tokenize(vocab, text, Int32(utf8Count), &buffer, Int32(capacity), true, true)
+        let count = llama_tokenize(vocab, text, Int32(utf8Count), &buffer, Int32(capacity), addSpecial, true)
         guard count > 0 else {
             throw LlamaCppRuntimeError.tokenizationFailed
         }

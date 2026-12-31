@@ -21,14 +21,18 @@ public enum AIProviderAvailability: Equatable, Sendable {
 
 public enum AIModelLoadState: Equatable, Sendable {
     case unloaded
-    case loading(modelName: String)
+    case loading(modelName: String, progress: Double? = nil)
     case loaded(modelName: String, memoryMB: Int, usesMetal: Bool)
     case failed(String)
 
     public var displayText: String {
         switch self {
         case .unloaded: return "Not loaded"
-        case .loading(let name): return "Loading \(name)..."
+        case .loading(let name, let progress):
+            if let progress {
+                return "Loading \(name) (\(Int(progress * 100))%)..."
+            }
+            return "Loading \(name)..."
         case .loaded(let name, let mb, let metal):
             return "\(name) • \(metal ? "Metal GPU" : "CPU") • ~\(mb) MB"
         case .failed(let msg): return "Load failed: \(msg)"
@@ -50,6 +54,9 @@ public struct AIGenerationMetrics: Codable, Equatable, Sendable {
     public let totalDurationSeconds: Double
     public let tokensPerSecond: Double
     public let usedMetal: Bool
+    public let peakMemoryMB: Int
+    public let usedDeliberateReasoning: Bool
+    public let reasoningTokensUsed: Int
     public let timestamp: Date
 
     public init(
@@ -61,6 +68,9 @@ public struct AIGenerationMetrics: Codable, Equatable, Sendable {
         totalDurationSeconds: Double,
         tokensPerSecond: Double,
         usedMetal: Bool,
+        peakMemoryMB: Int = 0,
+        usedDeliberateReasoning: Bool = false,
+        reasoningTokensUsed: Int = 0,
         timestamp: Date = Date()
     ) {
         self.providerID = providerID
@@ -71,6 +81,9 @@ public struct AIGenerationMetrics: Codable, Equatable, Sendable {
         self.totalDurationSeconds = totalDurationSeconds
         self.tokensPerSecond = tokensPerSecond
         self.usedMetal = usedMetal
+        self.peakMemoryMB = peakMemoryMB
+        self.usedDeliberateReasoning = usedDeliberateReasoning
+        self.reasoningTokensUsed = reasoningTokensUsed
         self.timestamp = timestamp
     }
 }
@@ -84,6 +97,7 @@ public struct AIRequestContext: Sendable {
     public let companionName: String
     public let inferenceConfig: AIInferenceConfiguration
     public let isComfortMode: Bool
+    public let useDeliberateReasoning: Bool
 
     public init(
         userMessage: String,
@@ -93,7 +107,8 @@ public struct AIRequestContext: Sendable {
         personality: CompanionPersonality,
         companionName: String,
         inferenceConfig: AIInferenceConfiguration = .default,
-        isComfortMode: Bool = false
+        isComfortMode: Bool = false,
+        useDeliberateReasoning: Bool = false
     ) {
         self.userMessage = userMessage
         self.systemPrompt = systemPrompt
@@ -103,6 +118,7 @@ public struct AIRequestContext: Sendable {
         self.companionName = companionName
         self.inferenceConfig = inferenceConfig
         self.isComfortMode = isComfortMode
+        self.useDeliberateReasoning = useDeliberateReasoning
     }
 }
 
@@ -125,8 +141,8 @@ public struct AIGenerationResult: Equatable, Sendable {
     }
 }
 
-/// Modular local AI provider abstraction supporting llama.cpp, Apple Foundation Models, LiteRT-LM,
-/// and lightweight on-device NLP fallbacks.
+/// Modular local inference provider contract.
+/// Enables seamless switching between llama.cpp (Metal), Apple Foundation Models, LiteRT-LM, and on-device NLP fallback.
 public protocol AIProvider: Sendable {
     var id: String { get }
     var displayName: String { get }

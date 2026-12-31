@@ -96,6 +96,7 @@ public struct SettingsView: View {
                 }
                 .accessibilityIdentifier("settings-memory-center-button")
 
+                Toggle("Structured Local Tool Calling", isOn: $store.settings.toolCallingEnabled)
                 Toggle("Auto-Unload Model in Background", isOn: $store.settings.autoUnloadOnBackground)
             } header: {
                 Text("Local AI & Memory")
@@ -288,7 +289,7 @@ public struct SettingsView: View {
                 HStack {
                     Text("Version")
                     Spacer()
-                    Text("2.0.0 (Local-First LLM)")
+                    Text("3.0.0 (Local-First Qwen 3.5)")
                         .foregroundStyle(.secondary)
                 }
             }

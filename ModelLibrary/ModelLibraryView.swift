@@ -5,11 +5,12 @@ public struct ModelLibraryView: View {
     @ObservedObject public var modelManager: AIModelManager
     @ObservedObject public var performanceMonitor: DevicePerformanceMonitor
     @ObservedObject public var store: PersistenceStore
+    @ObservedObject public var benchmarkHistoryStore: BenchmarkHistoryStore
     public let modelLoadState: AIModelLoadState
     public let onPreloadActiveModel: () async -> Void
     public let onUnloadActiveModel: () async -> Void
     public let onSelectModel: (String) async -> Void
-    public let onRunBenchmark: () async -> [AIBenchmarkResult]
+    public let onRunStrictBenchmark: (_ providerID: String, _ modelID: String, _ runsPerPrompt: Int, _ onProgress: @MainActor @escaping (Int, Int, String) -> Void) async -> AIBenchmarkRunSummary
 
     @State private var showConfigSheet = false
     @State private var showBenchmarkSheet = false
@@ -19,20 +20,22 @@ public struct ModelLibraryView: View {
         modelManager: AIModelManager,
         performanceMonitor: DevicePerformanceMonitor,
         store: PersistenceStore,
+        benchmarkHistoryStore: BenchmarkHistoryStore,
         modelLoadState: AIModelLoadState,
         onPreloadActiveModel: @escaping () async -> Void,
         onUnloadActiveModel: @escaping () async -> Void,
         onSelectModel: @escaping (String) async -> Void,
-        onRunBenchmark: @escaping () async -> [AIBenchmarkResult]
+        onRunStrictBenchmark: @escaping (_ providerID: String, _ modelID: String, _ runsPerPrompt: Int, _ onProgress: @MainActor @escaping (Int, Int, String) -> Void) async -> AIBenchmarkRunSummary
     ) {
         self.modelManager = modelManager
         self.performanceMonitor = performanceMonitor
         self.store = store
+        self.benchmarkHistoryStore = benchmarkHistoryStore
         self.modelLoadState = modelLoadState
         self.onPreloadActiveModel = onPreloadActiveModel
         self.onUnloadActiveModel = onUnloadActiveModel
         self.onSelectModel = onSelectModel
-        self.onRunBenchmark = onRunBenchmark
+        self.onRunStrictBenchmark = onRunStrictBenchmark
     }
 
     public var body: some View {
@@ -164,8 +167,10 @@ public struct ModelLibraryView: View {
         }
         .sheet(isPresented: $showBenchmarkSheet) {
             AIBenchmarkView(
-                activeModelName: modelManager.activeModelDescriptor?.name ?? "Active Provider",
-                onRunBenchmark: onRunBenchmark
+                modelManager: modelManager,
+                historyStore: benchmarkHistoryStore,
+                store: store,
+                onRunStrictBenchmark: onRunStrictBenchmark
             )
         }
         .alert("Model Library", isPresented: Binding(get: { actionNotice != nil }, set: { if !$0 { actionNotice = nil } })) {
@@ -199,6 +204,16 @@ public struct ModelLibraryView: View {
                 Text("Status: \(modelLoadState.displayText)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(modelLoadState.isLoaded ? HBTheme.emerald : HBTheme.secondaryText(for: colorScheme))
+
+                if case .loading(_, let progress) = modelLoadState {
+                    if let progress {
+                        ProgressView(value: progress)
+                            .tint(HBTheme.cyan)
+                    } else {
+                        ProgressView()
+                            .tint(HBTheme.cyan)
+                    }
+                }
 
                 if let metrics = performanceMonitor.lastMetrics {
                     HStack(spacing: 14) {

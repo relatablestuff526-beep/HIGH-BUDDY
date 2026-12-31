@@ -13,9 +13,9 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build, Real llama.cpp Inference & iOS Test Suite
+    name: Build, Real Qwen3.5-4B/0.8B Benchmarks & iOS Test Suite
     runs-on: macos-15-intel
-    timeout-minutes: 50
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -32,22 +32,36 @@ jobs:
           chmod +x Scripts/fetch_llama_xcframework.sh Scripts/fetch_bundled_model.sh
           ./Scripts/fetch_llama_xcframework.sh 2>&1 | tee ci-logs/fetch-llama.log
 
-      - name: Verify Real llama.cpp Inference on Qwen3.5 GGUF
+      - name: Run Real llama.cpp Benchmarks (Qwen3.5-0.8B Full 12-Cat & Flagship Qwen3.5-4B)
         run: |
           set -o pipefail
           mkdir -p /tmp/ci-models
-          MODEL_FILE="/tmp/ci-models/Qwen3.5-0.8B-Q4_K_M.gguf"
-          MODEL_URL="https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf"
-          curl -fL --retry 3 --retry-delay 5 "$MODEL_URL" -o "$MODEL_FILE"
-          test "$(head -c 4 "$MODEL_FILE")" = "GGUF"
           FW_DIR="$PWD/Vendor/llama.xcframework/macos-arm64_x86_64"
-          swiftc -O Scripts/verify_llamacpp_inference.swift \
+          swiftc -O Scripts/run_llamacpp_benchmarks.swift \
             -F "$FW_DIR" \
             -framework llama \
             -Xlinker -rpath -Xlinker "$FW_DIR" \
-            -o /tmp/verify_llamacpp_inference
-          /tmp/verify_llamacpp_inference "$MODEL_FILE" 2>&1 | tee ci-logs/llamacpp-inference-verification.log
-          rm -rf /tmp/ci-models /tmp/verify_llamacpp_inference
+            -o /tmp/run_llamacpp_benchmarks
+
+          # 1. Qwen3.5-0.8B-Q4_K_M: Verify SHA-256 + Full 12-category real benchmark
+          M08="/tmp/ci-models/Qwen3.5-0.8B-Q4_K_M.gguf"
+          curl -fL --retry 3 --retry-delay 5 "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf" -o "$M08"
+          test "$(head -c 4 "$M08")" = "GGUF"
+          H08=$(shasum -a 256 "$M08" | awk '{print $1}')
+          echo "Qwen3.5-0.8B SHA-256: $H08"
+          test "$H08" = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+          /tmp/run_llamacpp_benchmarks "Qwen3.5-0.8B-Q4_K_M" "$M08" full 2>&1 | tee ci-logs/benchmark-qwen3.5-0.8b.log
+          rm -f "$M08"
+
+          # 2. Flagship Qwen3.5-4B-Q4_K_M: Verify SHA-256 + Real flagship reasoning/math/code/context benchmark
+          M4B="/tmp/ci-models/Qwen3.5-4B-Q4_K_M.gguf"
+          curl -fL --retry 3 --retry-delay 5 "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf" -o "$M4B"
+          test "$(head -c 4 "$M4B")" = "GGUF"
+          H4B=$(shasum -a 256 "$M4B" | awk '{print $1}')
+          echo "Qwen3.5-4B SHA-256: $H4B"
+          test "$H4B" = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
+          /tmp/run_llamacpp_benchmarks "Qwen3.5-4B-Q4_K_M" "$M4B" quick 2>&1 | tee ci-logs/benchmark-qwen3.5-4b.log
+          rm -rf /tmp/ci-models /tmp/run_llamacpp_benchmarks
 
       - name: Install or verify XcodeGen
         run: |
@@ -159,7 +173,7 @@ jobs:
         run: |
           echo "Scanning source for hardcoded credentials or API keys..."
           ! grep -rnE "(AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|BEGIN PRIVATE KEY)" \
-            App Core DesignSystem Companion Dashboard Conversation AIEngine AIProviders Memory ModelLibrary Voice Speech Personalities Entertainment Games Stories Facts Comfort Safety Sessions Ambient Integrations Networking Settings Persistence Security Notifications Widgets AppIntents
+            App Core DesignSystem Companion Dashboard Conversation AIEngine AIProviders Memory ModelLibrary Tools Voice Speech Personalities Entertainment Games Stories Facts Comfort Safety Sessions Ambient Integrations Networking Settings Persistence Security Notifications Widgets AppIntents
           test -f Resources/PrivacyInfo.xcprivacy
           plutil -lint Resources/Info.plist
           plutil -lint Resources/WidgetInfo.plist

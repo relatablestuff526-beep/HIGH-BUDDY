@@ -15,6 +15,9 @@ public final class MemoryManager: ObservableObject {
     @Published public private(set) var persistentMemories: [MemoryItem] = []
     @Published public private(set) var sessionMemories: [MemoryItem] = []
     @Published public private(set) var pendingSuggestions: [MemoryItem] = []
+    @Published public private(set) var activeTopics: [String] = []
+    @Published public private(set) var lastSuppliedMemories: [MemoryItem] = []
+    @Published public private(set) var sessionSummary: String = ""
 
     private let container: ModelContainer
     private var context: ModelContext { container.mainContext }
@@ -228,6 +231,33 @@ public final class MemoryManager: ObservableObject {
             .prefix(maxSession)
             .map(\.0)
 
-        return Array(rankedPersistent) + Array(rankedSession)
+        let combined = Array(rankedPersistent) + Array(rankedSession)
+        lastSuppliedMemories = combined
+        return combined
+    }
+
+    public func updateActiveTopics(from messages: [ChatMessage]) {
+        let recentUser = messages.filter { $0.role == .user }.suffix(6)
+        var counts: [String: Int] = [:]
+        for msg in recentUser {
+            for kw in MemoryItem.extractKeywords(from: msg.content) {
+                counts[kw, default: 0] += 1
+            }
+        }
+        activeTopics = counts
+            .sorted { lhs, rhs in
+                if lhs.value != rhs.value { return lhs.value > rhs.value }
+                return lhs.key < rhs.key
+            }
+            .prefix(6)
+            .map(\.key)
+
+        if !recentUser.isEmpty {
+            let topicLine = activeTopics.isEmpty ? "general chat" : activeTopics.prefix(4).joined(separator: ", ")
+            let noteCount = sessionMemories.count
+            sessionSummary = "Active topics: \(topicLine). \(recentUser.count) recent user turns, \(noteCount) session note\(noteCount == 1 ? "" : "s")."
+        } else {
+            sessionSummary = ""
+        }
     }
 }

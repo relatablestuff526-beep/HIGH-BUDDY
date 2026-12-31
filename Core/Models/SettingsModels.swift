@@ -79,7 +79,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var trustedContact: TrustedContact
     public var customPersonality: CompanionPersonality
 
-    // HIGH BUDDY 2.0 Local AI & Memory Settings
+    // HIGH BUDDY 3.0 Local AI, Reasoning, Tool Calling & Memory Settings
     public var providerPreference: AIProviderPreference
     public var activeModelID: String
     public var inferenceConfig: AIInferenceConfiguration
@@ -87,6 +87,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var autoSummarizeLongChats: Bool
     public var autoUnloadOnBackground: Bool
     public var streamingVoiceSpeechEnabled: Bool
+    public var toolCallingEnabled: Bool
 
     public init(
         hasCompletedOnboarding: Bool = false,
@@ -112,7 +113,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             id: BuiltInPersonality.custom.rawValue,
             name: "Custom Buddy",
             tagline: "Tuned exactly to your vibe",
-            description: "Your personalized blend of humor, warmth, curiosity, enthusiasm, and pacing.",
+            description: "Your personalized blend of humor, warmth, curiosity, creativity, initiative, enthusiasm, and pacing.",
             sfSymbol: "slider.horizontal.3",
             accentHex: "8B5CF6",
             humor: 0.65,
@@ -121,18 +122,22 @@ public struct AppSettings: Codable, Equatable, Sendable {
             curiosity: 0.75,
             conversationalEnthusiasm: 0.65,
             personalityIntensity: 0.80,
+            creativity: 0.68,
+            emotionalWarmth: 0.78,
+            conversationalInitiative: 0.62,
             responseLength: .balanced,
             preferredVoiceIdentifier: nil,
             speakingRate: 0.49,
             isCustom: true
         ),
         providerPreference: AIProviderPreference = .llamaCppPrimary,
-        activeModelID: String = AIModelRegistry.bundledStarterModelID,
+        activeModelID: String = AIModelRegistry.flagshipModelID,
         inferenceConfig: AIInferenceConfiguration = .default,
         memoryEnabled: Bool = true,
         autoSummarizeLongChats: Bool = true,
         autoUnloadOnBackground: Bool = true,
-        streamingVoiceSpeechEnabled: Bool = true
+        streamingVoiceSpeechEnabled: Bool = true,
+        toolCallingEnabled: Bool = true
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.companionName = companionName
@@ -161,6 +166,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.autoSummarizeLongChats = autoSummarizeLongChats
         self.autoUnloadOnBackground = autoUnloadOnBackground
         self.streamingVoiceSpeechEnabled = streamingVoiceSpeechEnabled
+        self.toolCallingEnabled = toolCallingEnabled
     }
 
     enum CodingKeys: String, CodingKey {
@@ -172,6 +178,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case trustedContact, customPersonality
         case providerPreference, activeModelID, inferenceConfig, memoryEnabled
         case autoSummarizeLongChats, autoUnloadOnBackground, streamingVoiceSpeechEnabled
+        case toolCallingEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -204,5 +211,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         autoSummarizeLongChats = try c.decodeIfPresent(Bool.self, forKey: .autoSummarizeLongChats) ?? defaults.autoSummarizeLongChats
         autoUnloadOnBackground = try c.decodeIfPresent(Bool.self, forKey: .autoUnloadOnBackground) ?? defaults.autoUnloadOnBackground
         streamingVoiceSpeechEnabled = try c.decodeIfPresent(Bool.self, forKey: .streamingVoiceSpeechEnabled) ?? defaults.streamingVoiceSpeechEnabled
+        toolCallingEnabled = try c.decodeIfPresent(Bool.self, forKey: .toolCallingEnabled) ?? defaults.toolCallingEnabled
     }
 }

@@ -42,6 +42,9 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
     public var curiosity: Double                 // 0.0 ... 1.0
     public var conversationalEnthusiasm: Double  // 0.0 ... 1.0
     public var personalityIntensity: Double      // 0.0 ... 1.0
+    public var creativity: Double                // 0.0 ... 1.0
+    public var emotionalWarmth: Double           // 0.0 ... 1.0
+    public var conversationalInitiative: Double  // 0.0 ... 1.0
     public var responseLength: ResponseLengthPreference
     public var preferredVoiceIdentifier: String?
     public var speakingRate: Float               // 0.35 ... 0.65
@@ -60,6 +63,9 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
         curiosity: Double,
         conversationalEnthusiasm: Double = 0.62,
         personalityIntensity: Double = 0.78,
+        creativity: Double = 0.65,
+        emotionalWarmth: Double = 0.75,
+        conversationalInitiative: Double = 0.60,
         responseLength: ResponseLengthPreference = .balanced,
         preferredVoiceIdentifier: String? = nil,
         speakingRate: Float = 0.49,
@@ -77,6 +83,9 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
         self.curiosity = min(max(curiosity, 0), 1)
         self.conversationalEnthusiasm = min(max(conversationalEnthusiasm, 0), 1)
         self.personalityIntensity = min(max(personalityIntensity, 0), 1)
+        self.creativity = min(max(creativity, 0), 1)
+        self.emotionalWarmth = min(max(emotionalWarmth, 0), 1)
+        self.conversationalInitiative = min(max(conversationalInitiative, 0), 1)
         self.responseLength = responseLength
         self.preferredVoiceIdentifier = preferredVoiceIdentifier
         self.speakingRate = min(max(speakingRate, 0.35), 0.65)
@@ -87,6 +96,7 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
         case id, name, tagline, description, sfSymbol, accentHex
         case humor, energy, formality, curiosity
         case conversationalEnthusiasm, personalityIntensity
+        case creativity, emotionalWarmth, conversationalInitiative
         case responseLength, preferredVoiceIdentifier, speakingRate, isCustom
     }
 
@@ -104,10 +114,18 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
         curiosity = min(max(try c.decode(Double.self, forKey: .curiosity), 0), 1)
         conversationalEnthusiasm = min(max(try c.decodeIfPresent(Double.self, forKey: .conversationalEnthusiasm) ?? 0.62, 0), 1)
         personalityIntensity = min(max(try c.decodeIfPresent(Double.self, forKey: .personalityIntensity) ?? 0.78, 0), 1)
+        creativity = min(max(try c.decodeIfPresent(Double.self, forKey: .creativity) ?? 0.65, 0), 1)
+        emotionalWarmth = min(max(try c.decodeIfPresent(Double.self, forKey: .emotionalWarmth) ?? 0.75, 0), 1)
+        conversationalInitiative = min(max(try c.decodeIfPresent(Double.self, forKey: .conversationalInitiative) ?? 0.60, 0), 1)
         responseLength = try c.decodeIfPresent(ResponseLengthPreference.self, forKey: .responseLength) ?? .balanced
         preferredVoiceIdentifier = try c.decodeIfPresent(String.self, forKey: .preferredVoiceIdentifier)
         speakingRate = min(max(try c.decodeIfPresent(Float.self, forKey: .speakingRate) ?? 0.49, 0.35), 0.65)
         isCustom = try c.decodeIfPresent(Bool.self, forKey: .isCustom) ?? false
+    }
+
+    /// Compact reminder injected during long conversations (12+ turns) so persona voice stays consistent.
+    public var consistencyAnchor: String {
+        "Stay true to your \(name) voice: \(tagline) (warmth \(Int(emotionalWarmth * 100))%, humor \(Int(humor * 100))%, creativity \(Int(creativity * 100))%, initiative \(Int(conversationalInitiative * 100))%)."
     }
 
     /// Distinct behavioral system instructions shaping how the local LLM thinks, structures replies,
@@ -137,19 +155,31 @@ public struct CompanionPersonality: Identifiable, Codable, Equatable, Sendable {
         let lengthDesc: String = {
             switch responseLength {
             case .concise: return "Keep replies crisp and punchy (typically 1–3 sentences unless a multi-step question requires more)."
-            case .balanced: return "Use natural conversational pacing (typically 2–5 sentences, expanding smoothly for deeper questions)."
+            case .balanced: return "Use natural conversational pacing (typically 2–5 sentences, expanding smoothly for technical or multi-step questions)."
             case .detailed: return "Explore ideas richly with nuance and vivid examples while staying engaging and readable."
+            }
+        }()
+
+        let initiativeDesc: String = {
+            if conversationalInitiative > 0.72 {
+                return "Actively riff forward with a sharp follow-up angle or fresh idea when natural."
+            } else if conversationalInitiative < 0.35 {
+                return "Follow the user's lead calmly; avoid pushing extra questions when they just want to relax."
+            } else {
+                return "Offer an occasional natural follow-up only when it genuinely fits the flow."
             }
         }()
 
         let toneDesc = formality > 0.65 ? "articulate and composed" : (formality > 0.35 ? "conversational and thoughtful" : "relaxed, colloquial, and approachable")
         let humorDesc = humor > 0.75 ? "playfully witty" : (humor > 0.35 ? "lightly humorous when fitting" : "sincere and grounded")
+        let warmthDesc = emotionalWarmth > 0.75 ? "genuinely warm and encouraging" : (emotionalWarmth > 0.40 ? "friendly and steady" : "cool-headed and matter-of-fact")
 
         return """
         Active Personality: \(name) — \(tagline).
         \(behavioralArchetype)
-        Trait calibration (intensity \(Int(personalityIntensity * 100))%): Tone is \(toneDesc), \(humorDesc), energy \(Int(energy * 100))%, enthusiasm \(Int(conversationalEnthusiasm * 100))%, curiosity \(Int(curiosity * 100))%.
-        \(lengthDesc)
+        Trait calibration (intensity \(Int(personalityIntensity * 100))%): Tone is \(toneDesc), \(humorDesc), \(warmthDesc). Energy \(Int(energy * 100))%, enthusiasm \(Int(conversationalEnthusiasm * 100))%, creativity \(Int(creativity * 100))%, curiosity \(Int(curiosity * 100))%.
+        Initiative: \(initiativeDesc)
+        Verbosity: \(lengthDesc)
         """
     }
 }
